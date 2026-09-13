@@ -138,7 +138,12 @@ export default function AccountSettingsPage() {
       <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
         {/* Bot Token Section */}
         <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-xl p-5 space-y-4 shadow-lg dark:shadow-none">
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-white/80">Bot for Locked Media</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-slate-700 dark:text-white/80">Bot for Locked Media</h2>
+            <Link href="/docs/bot-setup" className="text-xs text-blue-600 dark:text-blue-400 hover:underline shrink-0">
+              Setup guide &rarr;
+            </Link>
+          </div>
 
           {hasBotToken && botTokenPreview && (
             <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-400/10 px-3 py-2 rounded-lg border border-green-200 dark:border-green-400/20">
@@ -161,7 +166,7 @@ export default function AccountSettingsPage() {
 
           <div className="space-y-1">
             <Label className="text-xs text-slate-600 dark:text-white/60">
-              Business Connection ID <span className="text-slate-400 dark:text-white/40">(optional)</span>
+              Business Connection ID <span className="text-slate-400 dark:text-white/40">(fills in automatically)</span>
             </Label>
             <Input placeholder="Sent by your bot when you add it as a Business Bot"
               value={businessConnectionId} onChange={e => setBusinessConnectionId(e.target.value)}

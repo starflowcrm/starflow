@@ -3,9 +3,10 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertsDialog } from "@/components/AlertsDialog";
 import { setAppBadge } from "@/lib/push";
-import { Bell, BellOff, CheckCircle2, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
+import { Bell, BellOff, CheckCircle2, ChevronDown, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar, accountColor } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -92,6 +93,9 @@ export default function InboxPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  // Phones: search takes the whole screen, and the filters open as a sheet
+  const [searchMode, setSearchMode] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const openWantedRef = useRef<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
@@ -529,7 +533,7 @@ export default function InboxPage() {
   const showConnect = canManage && !loading && !listError && accounts.length === 0 && conversations.length === 0;
 
   return (
-    <AppShell title="Inbox" live fill immersive={!!selectedConv}>
+    <AppShell title="Inbox" live fill immersive={!!selectedConv || searchMode}>
       <h1 className="sr-only">Inbox</h1>
       {loading ? (
         <Loading className="flex-1">Loading inbox...</Loading>
@@ -549,7 +553,7 @@ export default function InboxPage() {
             aria-label="Conversations"
             className={cn("flex w-full flex-col bg-card md:w-80 md:shrink-0 md:border-r lg:w-[22rem]", selectedConv && "max-md:hidden")}
           >
-            <div className="shrink-0 border-b">
+            <div className={cn("shrink-0 border-b", searchMode && "max-md:hidden")}>
               <AccountSwitcher
                 accounts={accounts}
                 selectedAccountId={selectedAccountId}
@@ -563,7 +567,7 @@ export default function InboxPage() {
                 {listError}
               </Notice>
             )}
-            <div className="shrink-0 space-y-2 border-b px-3 py-2">
+            <div className={cn("shrink-0 space-y-2 border-b px-3 py-2", searchMode && "max-md:pt-[calc(0.5rem+env(safe-area-inset-top,0px))]")}>
               <div className="flex items-center gap-1">
                 <div className="relative min-w-0 flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -575,10 +579,15 @@ export default function InboxPage() {
                     placeholder="Search fans and messages"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
+                    onFocus={() => setSearchMode(true)}
+                    onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearchMode(false); e.currentTarget.blur(); } }}
                     className="pl-9"
                   />
                 </div>
+                {searchMode && (
+                  <Button variant="ghost" className="px-2 md:hidden" onClick={() => { setQuery(""); setSearchMode(false); }}>Cancel</Button>
+                )}
+                <span className={cn("contents", searchMode && "max-md:hidden")}>
                 {query ? (
                   <Button variant="ghost" size="icon" onClick={() => setQuery("")} aria-label="Clear search"><X /></Button>
                 ) : (
@@ -593,9 +602,21 @@ export default function InboxPage() {
                     {notify ? <Bell /> : <BellOff />}
                   </Button>
                 )}
+                </span>
               </div>
+              {!results && !searching && !searchMode && (
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen(true)}
+                  aria-haspopup="dialog"
+                  className="flex h-11 w-full items-center justify-between rounded-lg border px-3 text-sm md:hidden"
+                >
+                  <span><span className="text-muted-foreground">Showing: </span><span className="font-medium">{filters.find((f) => f.key === filter)?.label}</span></span>
+                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                </button>
+              )}
               {!results && !searching && (
-                <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain" role="group" aria-label="Filter conversations">
+                <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain max-md:hidden" role="group" aria-label="Filter conversations">
                   {filters.map((f) => (
                     <button
                       key={f.key}
@@ -780,6 +801,28 @@ export default function InboxPage() {
           </section>
         </div>
       )}
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Show conversations</DialogTitle></DialogHeader>
+          <div className="mt-3 space-y-1" role="group" aria-label="Filter conversations">
+            {filters.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                onClick={() => { setFilter(f.key); setFiltersOpen(false); }}
+                className={cn(
+                  "flex h-12 w-full items-center justify-between rounded-lg px-3 text-left",
+                  filter === f.key ? "bg-info/15 font-medium text-info" : "hover:bg-accent/60"
+                )}
+              >
+                {f.label}
+                {filter === f.key && <CheckCircle2 className="h-4 w-4" />}
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
       <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} sound={notify} onToggleSound={toggleNotify} />
     </AppShell>
   );

@@ -464,6 +464,26 @@ export default function InboxPage() {
     [chatters, selectedConv]
   );
 
+  const assignControl = selectedConv ? (
+    auth?.role === "agency" ? (
+                      accountChatters.length > 0 && (
+                        <Select
+                          aria-label="Assigned chatter"
+                          value={selectedConv.assigned_chatter_id ?? ""}
+                          onChange={(e) => handleAssign(e.target.value ? Number(e.target.value) : null)}
+                          className="h-10 w-40"
+                        >
+                          <option value="">Unassigned</option>
+                          {accountChatters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </Select>
+                      )
+                    ) : selectedConv.assigned_chatter_id === null ? (
+                      <Button variant="outline" size="sm" onClick={() => handleAssign(myChatterId)}>Take</Button>
+                    ) : selectedConv.assigned_chatter_id === myChatterId ? (
+                      <Button variant="outline" size="sm" onClick={() => handleAssign(null)}>Release</Button>
+                    ) : null
+  ) : null;
+
   const filters: { key: Filter; label: string }[] = [
     { key: "all", label: "Open" },
     { key: "unread", label: "Unread" },
@@ -652,23 +672,7 @@ export default function InboxPage() {
                         </div>
                       )}
                     </div>
-                    {canManage ? (
-                      accountChatters.length > 0 && (
-                        <Select
-                          aria-label="Assigned chatter"
-                          value={selectedConv.assigned_chatter_id ?? ""}
-                          onChange={(e) => handleAssign(e.target.value ? Number(e.target.value) : null)}
-                          className="h-10 w-36 max-md:w-28"
-                        >
-                          <option value="">Unassigned</option>
-                          {accountChatters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </Select>
-                      )
-                    ) : selectedConv.assigned_chatter_id === null ? (
-                      <Button variant="outline" size="sm" onClick={() => handleAssign(myChatterId)}>Take</Button>
-                    ) : selectedConv.assigned_chatter_id === myChatterId ? (
-                      <Button variant="outline" size="sm" onClick={() => handleAssign(null)}>Release</Button>
-                    ) : null}
+                    <div className="flex shrink-0 items-center max-md:hidden">{assignControl}</div>
                     {selectedConv.status === "closed" ? (
                       <Button variant="ghost" size="icon" onClick={() => handleStatus("open")} aria-label="Reopen this chat" title="Reopen this chat"><RotateCcw /></Button>
                     ) : (
@@ -676,12 +680,11 @@ export default function InboxPage() {
                     )}
                     <Button variant="ghost" size="icon" onClick={() => setProfileOpen(true)} aria-label="Fan profile" title="Fan profile"><UserRound /></Button>
                   </div>
-                  {(selectedConv.tags?.length || selectedConv.status === "closed") ? (
-                    <div className="flex flex-wrap gap-1.5 px-4 pb-2 md:px-6">
-                      {selectedConv.status === "closed" && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Closed</span>}
-                      {selectedConv.tags?.map((tag) => <span key={tag} className="rounded-full bg-info/15 px-2 py-0.5 text-xs text-info">{tag}</span>)}
-                    </div>
-                  ) : null}
+                  <div className={cn("flex flex-wrap items-center gap-1.5 px-3 pb-2 md:px-6", !selectedConv.tags?.length && selectedConv.status !== "closed" && "md:hidden", !selectedConv.tags?.length && selectedConv.status !== "closed" && !assignControl && "hidden")}>
+                    {assignControl && <div className="md:hidden">{assignControl}</div>}
+                    {selectedConv.status === "closed" && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Closed</span>}
+                    {selectedConv.tags?.map((tag) => <span key={tag} className="rounded-full bg-info/15 px-2 py-0.5 text-xs text-info">{tag}</span>)}
+                  </div>
                   {actionError && <Notice className="mx-3 mb-2">{actionError}</Notice>}
                 </header>
 

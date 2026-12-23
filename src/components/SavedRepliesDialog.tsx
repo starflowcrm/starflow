@@ -68,17 +68,17 @@ export function SavedRepliesDialog({
           {error && <Notice>{error}</Notice>}
           <div className="space-y-3 rounded-lg border bg-card p-3">
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="space-y-1.5">
                 <Label htmlFor="sr-shortcut">Shortcut</Label>
                 <Input id="sr-shortcut" value={shortcut} onChange={(e) => setShortcut(e.target.value)} placeholder="hello" maxLength={40} />
               </div>
-              <div>
+              <div className="space-y-1.5">
                 <Label htmlFor="sr-folder">Folder (optional)</Label>
                 <Input id="sr-folder" list="sr-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Greetings" maxLength={60} />
                 <datalist id="sr-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
               </div>
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="sr-text">Reply</Label>
               <Textarea id="sr-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Hey {name}, thanks for the message!" />
             </div>

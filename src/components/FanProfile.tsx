@@ -112,11 +112,11 @@ export function FanProfile({
                 </div>
               </div>
             )}
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="fan-nickname">Nickname</Label>
               <Input id="fan-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="Only your team sees this" maxLength={80} />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="fan-tag">Tags</Label>
               {tags.length > 0 && (
                 <div className="mb-2 flex flex-wrap gap-1.5">
@@ -133,7 +133,7 @@ export function FanProfile({
                 <Button variant="outline" onClick={addTag} disabled={!newTag.trim()}>Add</Button>
               </div>
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="fan-notes">Notes</Label>
               <Textarea id="fan-notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What should the next chatter know about this fan?" />
             </div>

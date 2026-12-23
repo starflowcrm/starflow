@@ -9,6 +9,18 @@ if (!indigo) throw new Error("tokens.css has no --indigo colour");
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: { BRAND_INDIGO: indigo[1] },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -198,6 +198,8 @@ export const chattersApi = {
       method: "POST",
       body: JSON.stringify({ account_ids: accountIds }),
     }),
+  update: (id: number, data: { name?: string; email?: string; password?: string; is_active?: boolean }) =>
+    request(`/chatters/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   delete: (id: number) => request(`/chatters/${id}`, { method: "DELETE" }),
 };
 
@@ -206,8 +208,12 @@ export const conversationsApi = {
   list: () => request("/conversations/"),
   getMessages: (id: number, beforeId?: number) =>
     request(`/conversations/${id}/messages${beforeId ? `?before_id=${beforeId}` : ""}`),
-  // Reading the newest page is what clears the unread count on the server
-  markRead: (id: number) => request(`/conversations/${id}/messages?limit=1`),
+  // Clears the unread badge in Starflow only; Telegram is not told
+  markRead: (id: number) => request(`/conversations/${id}/read`, { method: "POST" }),
+  search: (q: string) => request(`/conversations/search?q=${encodeURIComponent(q)}`),
+  profile: (id: number) => request(`/conversations/${id}/profile`),
+  update: (id: number, data: { status?: string; nickname?: string; notes?: string; tags?: string[] }) =>
+    request(`/conversations/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   assign: (id: number, chatterId: number | null) =>
     request(`/conversations/${id}/assign`, {
       method: "POST",
@@ -217,13 +223,46 @@ export const conversationsApi = {
 
 // Messages
 export const messagesApi = {
-  send: (conversationId: number, text: string) =>
+  send: (conversationId: number, text: string, replyToMessageId?: number | null) =>
     request("/messages/send", {
       method: "POST",
-      body: JSON.stringify({ conversation_id: conversationId, text }),
+      body: JSON.stringify({ conversation_id: conversationId, text, reply_to_message_id: replyToMessageId ?? null }),
     }),
+  sendMedia: (conversationId: number, file: File, caption: string) => {
+    const form = new FormData();
+    form.append("conversation_id", String(conversationId));
+    form.append("caption", caption);
+    form.append("file", file);
+    return requestForm("/messages/send-media", form);
+  },
+  /** The stored file of a message as a local object URL. The caller revokes it. */
+  mediaUrl: async (messageId: number): Promise<string> => {
+    const token = getToken();
+    const res = await send(`/messages/${messageId}/media`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error("This file is no longer available");
+    return URL.createObjectURL(await res.blob());
+  },
   sendPaidMediaForm: (formData: FormData) =>
     requestForm("/messages/send-paid-media-form", formData),
+};
+
+// Saved replies
+export interface SavedReply {
+  id: number;
+  folder: string;
+  shortcut: string;
+  text: string;
+}
+
+export const savedRepliesApi = {
+  list: (): Promise<SavedReply[]> => request("/saved-replies/"),
+  create: (data: Omit<SavedReply, "id">) =>
+    request("/saved-replies/", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Omit<SavedReply, "id">) =>
+    request(`/saved-replies/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => request(`/saved-replies/${id}`, { method: "DELETE" }),
 };
 
 // Vault

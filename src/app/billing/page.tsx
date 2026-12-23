@@ -1,5 +1,7 @@
 "use client";
 
+import { CreditLedger } from "@/components/CreditLedger";
+import { ledgerApi } from "@/lib/api";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -333,7 +335,7 @@ export default function BillingPage() {
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums">${(status.credit_balance ?? 0).toFixed(2)}</p>
           </div>
           <p className="text-muted-foreground">
-            Credits pay the 5% commission on paid media. A small fee comes off your balance each time a fan is charged.
+            Credits pay the Starflow commission on paid media. A small fee comes off your balance each time a fan is charged.
           </p>
 
           {!topupClientSecret ? (
@@ -372,6 +374,7 @@ export default function BillingPage() {
               <Button variant="ghost" size="sm" onClick={() => setTopupClientSecret(null)}>Cancel</Button>
             </div>
           )}
+          <CreditLedger load={ledgerApi.get} />
         </section>
 
         <section>

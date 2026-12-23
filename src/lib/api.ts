@@ -130,7 +130,7 @@ async function requestForm(path: string, formData: FormData) {
 
 // Auth
 export const authApi = {
-  signup: (data: { name: string; email: string; password: string }) =>
+  signup: (data: { name: string; email: string; password: string; kind?: string; accept_terms?: boolean }) =>
     request("/auth/signup", { method: "POST", body: JSON.stringify(data) }),
   login: (data: { email: string; password: string }) =>
     request("/auth/login", { method: "POST", body: JSON.stringify(data) }),
@@ -313,8 +313,6 @@ export const billingApi = {
     }),
   portal: () => request("/billing/portal", { method: "POST" }),
   cancel: () => request("/billing/cancel", { method: "POST" }),
-  updateSubscription: () =>
-    request("/billing/update-subscription", { method: "POST" }),
 };
 
 // Bot token (per-account)
@@ -327,3 +325,57 @@ export const botTokenApi = {
       body: JSON.stringify(data),
     }),
 };
+
+// Analytics, settings, onboarding, ledger, audit (stage 4)
+const qs = (params: Record<string, string | number | undefined>) => {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== "") q.set(k, String(v)); });
+  const s = q.toString();
+  return s ? `?${s}` : "";
+};
+
+/** Fetches a file with the login attached and hands it to the browser as a download. */
+export async function downloadFile(path: string, filename: string, token = getToken()) {
+  const res = await send(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(await readError(res));
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export const analyticsApi = {
+  summary: (p: { days: number; bucket: string; account_id?: number }) => request(`/analytics/summary${qs(p)}`),
+  chatters: (days: number) => request(`/analytics/chatters${qs({ days })}`),
+  exportCsv: (kind: "series" | "accounts" | "chatters", days: number, bucket: string) =>
+    downloadFile(`/analytics/export.csv${qs({ kind, days, bucket })}`, `starflow-${kind}-${days}d.csv`),
+};
+
+export const settingsApi = {
+  profile: () => request("/settings/profile"),
+  updateProfile: (data: { name?: string; kind?: string }) =>
+    request("/settings/profile", { method: "PATCH", body: JSON.stringify(data) }),
+  changePassword: (current_password: string, new_password: string) =>
+    request("/settings/password", { method: "POST", body: JSON.stringify({ current_password, new_password }) }),
+  logoutEverywhere: () => request("/auth/logout-everywhere", { method: "POST" }),
+  sendVerification: () => request("/auth/send-verification", { method: "POST" }),
+  audit: () => request("/audit"),
+  exportData: () => downloadFile("/agency/export", "starflow-data-export.json"),
+  requestDeletion: (password: string) =>
+    request("/agency/deletion-request", { method: "POST", body: JSON.stringify({ password }) }),
+  cancelDeletion: () => request("/agency/deletion-request", { method: "DELETE" }),
+};
+
+export const recoveryApi = {
+  forgot: (email: string) => request("/auth/forgot", { method: "POST", body: JSON.stringify({ email }) }),
+  reset: (token: string, new_password: string) =>
+    request("/auth/reset", { method: "POST", body: JSON.stringify({ token, new_password }) }),
+  verifyEmail: (token: string) => request("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
+};
+
+export const onboardingApi = { get: () => request("/onboarding") };
+export const ledgerApi = { get: (limit = 20, offset = 0) => request(`/billing/ledger${qs({ limit, offset })}`) };

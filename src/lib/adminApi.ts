@@ -1,6 +1,6 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-function getAdminToken(): string | null {
+export function getAdminToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("starflow_admin_token");
 }
@@ -84,6 +84,24 @@ export const adminApi = {
     const qs = query.toString();
     return adminRequest(`/admin/sales${qs ? `?${qs}` : ""}`);
   },
+
+  overview: (days = 30, bucket = "day") => adminRequest(`/admin/overview?days=${days}&bucket=${bucket}`),
+  agencyList: () => adminRequest("/admin/agency-list"),
+  agencyAnalytics: (id: number, days = 30) => adminRequest(`/admin/agencies/${id}/analytics?days=${days}`),
+  agencyLedger: (id: number) => adminRequest(`/admin/agencies/${id}/ledger`),
+  agencyAudit: (id: number) => adminRequest(`/admin/agencies/${id}/audit`),
+  salesPage: (p: { agency_id?: number; days?: number; limit: number; offset: number }) => {
+    const q = new URLSearchParams();
+    Object.entries(p).forEach(([k, v]) => { if (v) q.set(k, String(v)); });
+    q.set("offset", String(p.offset));
+    return adminRequest(`/admin/sales-page?${q}`);
+  },
+  salesCsvPath: (p: { agency_id?: number; days?: number }) => {
+    const q = new URLSearchParams();
+    Object.entries(p).forEach(([k, v]) => { if (v) q.set(k, String(v)); });
+    return `/admin/sales.csv?${q}`;
+  },
+  resetLinks: () => adminRequest("/admin/reset-links"),
 
   getSessions: () => adminRequest("/admin/system/sessions"),
 };

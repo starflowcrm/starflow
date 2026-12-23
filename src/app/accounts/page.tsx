@@ -39,6 +39,9 @@ const STATUS_LABELS: Record<string, string> = {
   banned: "Banned by Telegram",
 };
 
+const firstTab = (): "qr" | "phone" =>
+  typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? "phone" : "qr";
+
 export default function AccountsPage() {
   const router = useRouter();
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
@@ -47,6 +50,8 @@ export default function AccountsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<"qr" | "phone">("qr");
+  // On a phone the Telegram app is on this same device, so a QR code cannot be scanned: offer the phone number first
+  useEffect(() => { setActiveTab(firstTab()); }, []);
 
   const [qrUrl, setQrUrl] = useState("");
   const [qrAuthToken, setQrAuthToken] = useState("");
@@ -261,7 +266,7 @@ export default function AccountsPage() {
     account.is_active && (account.session_status ?? "connected") === "connected";
 
   const resetDialog = () => {
-    setActiveTab("qr"); setStep("phone"); setPhone(""); setCode("");
+    setActiveTab(firstTab()); setStep("phone"); setPhone(""); setCode("");
     setAuthToken(""); setError(""); setQrUrl(""); setQrAuthToken("");
     setQrStatus("idle"); setTwoFaPassword(""); setTwoFaSubmitting(false);
     clearQrTimers();
@@ -285,7 +290,7 @@ export default function AccountsPage() {
           </DialogHeader>
 
           <div className="flex gap-1 rounded-lg bg-muted p-1">
-            {(["qr", "phone"] as const).map((tab) => (
+            {(firstTab() === "phone" ? (["phone", "qr"] as const) : (["qr", "phone"] as const)).map((tab) => (
               <button
                 key={tab}
                 type="button"

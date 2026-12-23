@@ -35,6 +35,8 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [agencies, setAgencies] = useState<AgencySummary[]>([]);
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [overview, setOverview] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -44,6 +46,7 @@ export default function AdminDashboard() {
     try {
       const [statsData, agencyData] = await Promise.all([adminApi.getStats(), adminApi.getAgencies()]);
       setStats(statsData);
+      adminApi.overview(90, "week").then(setOverview).catch(() => {});
       setAgencies(agencyData.slice(0, 10));
     } catch (err) {
       setError(errorMessage(err, "Could not load the dashboard"));
@@ -67,6 +70,29 @@ export default function AdminDashboard() {
             { label: "Total commission", value: usd(stats.total_commission_earned) },
           ]}
         />
+      )}
+      {overview && (
+        <>
+          <Stats
+            items={[
+              { label: "Paying", value: overview.plans.paying },
+              { label: "Comped", value: overview.plans.comped },
+              { label: "Unpaid", value: overview.plans.unpaid },
+              { label: "Solo creators", value: overview.solo_creators },
+            ]}
+          />
+          <Stats
+            items={[
+              { label: "Sales volume, 90 days", value: usd(overview.sales_volume) },
+              { label: "Commission, 90 days", value: usd(overview.commission_revenue) },
+              { label: "Signups, 90 days", value: overview.signups_by_week.reduce((n: number, w: { count: number }) => n + w.count, 0) },
+              { label: "Deletion requests", value: overview.deletion_requests },
+            ]}
+          />
+          {!overview.mail_configured && (
+            <Notice tone="info">Email sending is not set up. Password reset links wait under <Link href="/admin/reset-links" className="font-semibold underline">Links</Link>.</Notice>
+          )}
+        </>
       )}
       {!loading && !error && (
         <section className="space-y-3">

@@ -32,6 +32,10 @@ const withStarflow = [
   "Upload media once, reuse it in any chat",
   "Telegram Stars payments built in",
   "Access limited to assigned accounts",
+  "Search and filters across every chat",
+  "Revenue, sales and reply times per account and per chatter",
+  "See who handles which conversation",
+  "Cancel any time from the billing page",
 ];
 
 const withoutStarflow = [
@@ -296,7 +300,7 @@ export default function Home() {
         <div className={cn("mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-4", muted)}>
           <Logo className="text-foreground" />
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6">
-            {[["#features", "Features"], ["#pricing", "Pricing"], ["/docs/bot-setup", "Bot setup guide"], ["/login", "Sign in"], ["/signup", "Sign up"]].map(([href, label]) => (
+            {[["#features", "Features"], ["#pricing", "Pricing"], ["/docs", "Help"], ["/legal/terms", "Terms"], ["/legal/privacy", "Privacy"], ["/legal/refunds", "Refunds"], ["/legal/acceptable-use", "Acceptable use"], ["/login", "Sign in"], ["/signup", "Sign up"]].map(([href, label]) => (
               <Link key={href} href={href} className="flex min-h-11 items-center hover:text-foreground">{label}</Link>
             ))}
           </nav>

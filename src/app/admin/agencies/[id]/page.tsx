@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Loading, Notice } from "@/components/ui/states";
 import { errorMessage, openImpersonation } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { AgencyInsights } from "@/components/admin/AgencyInsights";
 
 interface AgencyDetail {
   id: number;
@@ -223,6 +224,7 @@ export default function AgencyDetailPage() {
             />
           )}
         </div>
+        <AgencyInsights agencyId={agencyId} />
       </AdminPage>
 
       <Dialog open={showCredits} onOpenChange={setShowCredits}>

@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
+  BarChart3,
   ChevronLeft,
+  ListChecks,
+  Settings,
   CreditCard,
   HelpCircle,
   LogOut,
@@ -36,17 +39,20 @@ function useNavItems(role: AuthData["role"] | undefined) {
   });
 
   const inbox = item("/inbox", "Inbox", MessageCircle);
-  const help = item("/docs/bot-setup", "Help", HelpCircle);
+  const help = item("/docs", "Help", HelpCircle);
+  const settings = item("/settings", "Settings", Settings);
   const vault = item("/vault", "Vault", Images, inVault);
-  if (role !== "agency") return { all: [inbox, vault, help], tabs: [inbox, vault, help], more: [] };
+  if (role !== "agency") return { all: [inbox, vault, help, settings], tabs: [inbox, vault, help], more: [settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
   const chatters = item("/chatters", "Chatters", Users);
   const billing = item("/billing", "Billing", CreditCard);
+  const analytics = item("/analytics", "Analytics", BarChart3);
+  const welcome = item("/welcome", "Get started", ListChecks);
   return {
-    all: [inbox, accounts, vault, chatters, billing, help],
+    all: [inbox, accounts, vault, chatters, analytics, billing, settings, help],
     tabs: [inbox, accounts, vault, chatters],
-    more: [billing, help],
+    more: [analytics, billing, settings, welcome, help],
   };
 }
 

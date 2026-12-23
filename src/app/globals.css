@@ -1,215 +1,113 @@
+@import "./tokens.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 226 57% 97%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 226 57% 93%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 226 57% 93%;
-    --muted-foreground: 222 20% 45%;
-    --accent: 230 93% 94%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 222 30% 85%;
-    --input: 222 30% 85%;
-    --ring: 221 83% 53%;
-    --radius: 0.75rem;
-  }
-
-  .dark {
-    --background: 230 35% 4%;
-    --foreground: 0 0% 95%;
-    --card: 230 25% 8%;
-    --card-foreground: 0 0% 95%;
-    --popover: 230 25% 8%;
-    --popover-foreground: 0 0% 95%;
-    --primary: 221 83% 60%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 230 20% 14%;
-    --secondary-foreground: 0 0% 95%;
-    --muted: 230 20% 14%;
-    --muted-foreground: 0 0% 55%;
-    --accent: 230 20% 14%;
-    --accent-foreground: 0 0% 95%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 0 0% 95%;
-    --border: 230 20% 16%;
-    --input: 230 20% 16%;
-    --ring: 221 83% 60%;
-    --radius: 0.75rem;
-  }
-}
-
-@layer base {
   * {
     @apply border-border;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans text-sm;
+  }
+  h1, h2 {
+    @apply font-display;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  button, a, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  ::selection {
+    @apply bg-primary text-primary-foreground;
   }
 }
 
-/* ── Glassmorphism Utilities ── */
 @layer utilities {
-  .glass {
-    @apply bg-white/70 backdrop-blur-xl border border-white/20;
+  /* Full screen height that follows the phone browser bars */
+  .h-app {
+    height: 100vh;
+    height: 100dvh;
   }
-  .dark .glass,
-  .glass-dark {
-    @apply bg-white/5 backdrop-blur-xl border border-white/10;
+  .min-h-app {
+    min-height: 100vh;
+    min-height: 100dvh;
   }
-  .glass-card {
-    @apply bg-white/70 backdrop-blur-xl border border-white/30 shadow-lg shadow-black/5;
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
   }
-  :is(.dark .glass-card) {
-    @apply bg-white/5 backdrop-blur-xl border-white/10 shadow-lg shadow-black/20;
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .glass-sidebar {
-    @apply bg-white/60 backdrop-blur-2xl border-r border-slate-200/70;
-  }
-  :is(.dark .glass-sidebar) {
-    @apply bg-white/[0.03] backdrop-blur-2xl border-white/[0.07];
-  }
-  .glass-nav {
-    @apply bg-white/70 backdrop-blur-xl border-b border-slate-200/70 shadow-sm;
-  }
-  :is(.dark .glass-nav) {
-    @apply bg-white/5 backdrop-blur-xl border-white/10 shadow-none;
-  }
-  .glass-input {
-    @apply bg-white/50 border border-slate-200/70 backdrop-blur-sm;
-  }
-  :is(.dark .glass-input) {
-    @apply bg-white/5 border-white/10;
-  }
-
-  /* Gradient mesh backgrounds */
-  .bg-mesh {
-    @apply bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100;
-  }
-  :is(.dark .bg-mesh) {
-    background: linear-gradient(135deg, #020617 0%, #0c0a2e 35%, #0d1a3a 65%, #020617 100%);
-  }
-
-  /* Accent gradient */
-  .accent-gradient {
-    @apply bg-gradient-to-r from-blue-600 to-indigo-600;
+  .px-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
 }
 
-/* Blob animations */
-@keyframes blob-float {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33%       { transform: translate(20px, -20px) scale(1.05); }
-  66%       { transform: translate(-15px, 10px) scale(0.97); }
+/* iPhones zoom the page when a field with small text gets focus */
+@media (max-width: 767px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
 }
 
-@keyframes blob-float-slow {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50%       { transform: translate(-30px, 15px) scale(1.08); }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--input) / 0.5) transparent;
 }
 
-.blob {
-  @apply absolute rounded-full pointer-events-none;
-  filter: blur(80px);
-  opacity: 0.12;
-  animation: blob-float 8s ease-in-out infinite;
-}
-:is(.dark .blob) {
-  opacity: 0.08;
-}
-.blob-1 { animation-delay: 0s; }
-.blob-2 { animation-delay: -2.5s; }
-.blob-3 { animation-delay: -5s; }
-.blob-slow {
-  animation: blob-float-slow 12s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-/* ── Vault folder drag-and-drop (DOM-driven, no React re-renders) ── */
-.vault-drop-indicator {
-  height: 0;
-  overflow: hidden;
-  border-radius: 9999px;
-  pointer-events: none;
-  transition: height 100ms ease, margin 100ms ease;
-}
-.vault-drop-indicator-active {
-  height: 3px;
-  margin: 6px 0;
-  background: rgba(96, 165, 250, 0.8);
-  box-shadow: 0 0 12px rgba(96, 165, 250, 0.55);
-}
+/* Vault folder drag and drop (driven from the DOM, no React re-renders) */
 .vault-row-drop-inside {
-  transform: scale(1.01);
-  background: rgba(59, 130, 246, 0.15) !important;
-  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.7), 0 0 20px rgba(96, 165, 250, 0.18) !important;
-  transition: transform 100ms ease, background 100ms ease, box-shadow 100ms ease;
+  background: hsl(var(--primary) / 0.14) !important;
+  box-shadow: 0 0 0 2px hsl(var(--primary)) !important;
 }
 
-/* Custom scrollbar for glass surfaces */
-:is(.dark) ::-webkit-scrollbar {
-  width: 6px;
-}
-:is(.dark) ::-webkit-scrollbar-track {
-  background: transparent;
-}
-:is(.dark) ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-}
-:is(.dark) ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* T-2258 landing polish (look only, scoped to the public page). One slow-drifting star-flow backdrop
-   behind the hero, cards fade/slide in as they scroll into view (CSS only), subtle hover lift. */
+/* Landing page */
 .sf-landing h1, .sf-landing h2 { letter-spacing: -0.03em; }
 .sf-hero-art {
   position: absolute; inset: -4% -3%; pointer-events: none;
   background: url("/hero-bg.webp") center / cover no-repeat; opacity: 0.7;
-  -webkit-mask-image: linear-gradient(180deg, #000 65%, transparent);
-          mask-image: linear-gradient(180deg, #000 65%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, black 65%, transparent);
+          mask-image: linear-gradient(180deg, black 65%, transparent);
   animation: sf-drift 40s ease-in-out infinite alternate;
 }
-@keyframes sf-drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-2%,1.5%,0) scale(1.05); } }
-.sf-landing #features .grid > div,
-.sf-landing #pricing .grid > div { transition: transform 0.25s cubic-bezier(.2,.7,.2,1), border-color 0.25s, box-shadow 0.25s; }
-.sf-landing #features .grid > div:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0,0,0,0.3); }
+@keyframes sf-drift { from { transform: none; } to { transform: translate3d(-2%, 1.5%, 0) scale(1.05); } }
+.sf-lift { transition: transform 0.25s cubic-bezier(.2,.7,.2,1), border-color 0.25s; }
+.sf-lift:hover { transform: translateY(-3px); border-color: hsl(var(--apricot) / 0.35); }
 @supports (animation-timeline: view()) {
-  .sf-landing section:not(:first-of-type) .grid > div,
-  .sf-landing section:not(:first-of-type) .text-center.mb-16 {
-    animation: sf-in linear both; animation-timeline: view(); animation-range: entry 0% entry 60%;
-  }
+  .sf-reveal { animation: sf-in linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
 }
-@keyframes sf-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .sf-hero-art { animation: none; }
-  .sf-landing section .grid > div, .sf-landing section .text-center.mb-16 { animation: none !important; }
-  .sf-landing #features .grid > div:hover { transform: none; }
+@keyframes sf-in { from { transform: translateY(28px); } to { transform: none; } }
+.sf-fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
+.sf-shimmer {
+  background-image: linear-gradient(100deg, hsl(var(--apricot-light)) 20%, hsl(var(--olive-light)) 42%, hsl(var(--paper)) 50%, hsl(var(--olive-light)) 58%, hsl(var(--apricot-light)) 80%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sf-shine 6s ease-in-out infinite;
 }
-
-/* T-2269 flare (look only, public pages only: sf-fx.js turns html.sf-fx-on on for /, /login, /signup).
-   A star field behind everything that flows, streaks when you scroll and shifts with the mouse,
-   a pointer glow, headline shimmer, glowing card edges. Every layer is behind content, no clicks. */
-.sf-fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; }
-html.sf-fx-on:has(.sf-landing) body { background: #040b1d; }
-html.sf-fx-on .sf-landing { background: radial-gradient(700px circle at var(--sfx, 50%) var(--sfy, 30%), rgba(246,140,80,0.07), transparent 60%) fixed; }
-html.sf-fx-on .sf-landing section.bg-\[\#071330\] { background-color: rgba(7,19,48,0.72); }
-html.sf-fx-on .min-h-screen.relative.overflow-hidden:has(> .blob) { background: radial-gradient(600px circle at var(--sfx, 50%) var(--sfy, 40%), rgba(129,140,248,0.10), transparent 60%); }
-.sf-landing h1 span.bg-clip-text { background-image: linear-gradient(100deg, #f8a676 20%, #d2cd84 42%, #fff1dc 50%, #d2cd84 58%, #f8a676 80%); background-size: 250% 100%; animation: sf-shine 6s ease-in-out infinite; }
 @keyframes sf-shine { 0%, 15% { background-position: 100% 0; } 60%, 100% { background-position: 0 0; } }
-.sf-landing #features .grid > div:hover { border-color: rgba(246,140,80,0.35); box-shadow: 0 14px 30px rgba(0,0,0,0.3), 0 0 0 1px rgba(246,140,80,0.15), 0 0 40px rgba(246,140,80,0.08); }
 @media (prefers-reduced-motion: reduce) {
+  .sf-hero-art, .sf-shimmer, .sf-reveal { animation: none !important; }
+  .sf-shimmer { background-position: 50% 0; }
   .sf-fx { display: none; }
-  .sf-landing h1 span.bg-clip-text { animation: none; background-position: 50% 0; }
+  .sf-lift:hover { transform: none; }
 }

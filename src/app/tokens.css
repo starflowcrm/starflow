@@ -1,0 +1,89 @@
+/* The only file with colour values. Palette: Sanzo Wada combinations 211 and 139.
+   Values are HSL triples so Tailwind can add opacity to them. */
+:root {
+  /* Fixed palette, the same in both themes */
+  --indigo: 222 81% 10%; /* #051230 */
+  --indigo-deep: 218 76% 6%;
+  --indigo-raised: 222 75% 11%;
+  --indigo-card: 221 68% 14%;
+  --indigo-line: 221 59% 20%;
+  --apricot: 22 90% 64%; /* #f68c50 */
+  --apricot-light: 22 92% 74%;
+  --salvia: 214 31% 69%; /* #97acc8 */
+  --neutral: 191 8% 74%; /* #b6bfc1 */
+  --olive: 56 30% 50%; /* #a6a159 */
+  --olive-light: 56 45% 67%;
+  --paper: 0 0% 100%;
+
+  /* Light theme */
+  --background: 214 33% 97%;
+  --foreground: var(--indigo);
+  --sidebar: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: var(--indigo);
+  --popover: 0 0% 100%;
+  --popover-foreground: var(--indigo);
+  --primary: var(--apricot);
+  --primary-hover: 22 88% 58%;
+  --primary-foreground: var(--indigo);
+  --secondary: 214 32% 92%;
+  --secondary-foreground: var(--indigo);
+  --muted: 214 32% 94%;
+  --muted-foreground: 219 20% 38%;
+  --accent: 214 38% 91%;
+  --accent-foreground: var(--indigo);
+  --brand-text: 18 80% 36%;
+  --info: 214 42% 36%;
+  --success: 56 60% 24%;
+  --destructive: 2 68% 44%;
+  --destructive-foreground: 0 0% 100%;
+  --bubble: 214 45% 86%;
+  --bubble-foreground: var(--indigo);
+  --border: 210 20% 87%;
+  --input: 212 16% 56%;
+  --ring: 18 80% 42%;
+  --overlay: 222 81% 6%;
+
+  --radius: 1rem;
+  --shadow-float: 0 16px 40px -12px hsl(222 81% 10% / 0.25), 0 2px 8px hsl(222 81% 10% / 0.08);
+
+  /* Account colours, picked by account id */
+  --account-0: 22 90% 64%;
+  --account-1: 214 40% 72%;
+  --account-2: 56 38% 58%;
+  --account-3: 191 14% 76%;
+  --account-4: 22 92% 78%;
+  --account-5: 214 48% 60%;
+  --account-6: 56 46% 72%;
+  --account-7: 12 62% 66%;
+  --account-8: 191 22% 62%;
+  --account-9: 38 62% 66%;
+}
+
+.dark {
+  --background: 218 76% 6%;
+  --foreground: 214 40% 95%;
+  --sidebar: 221 74% 8%;
+  --card: 221 64% 11%;
+  --card-foreground: 214 40% 95%;
+  --popover: 221 60% 13%;
+  --popover-foreground: 214 40% 95%;
+  --secondary: 221 48% 19%;
+  --secondary-foreground: 214 40% 95%;
+  --muted: 221 52% 15%;
+  --muted-foreground: 214 25% 70%;
+  --accent: 220 48% 20%;
+  --accent-foreground: 214 40% 97%;
+  --brand-text: 22 92% 72%;
+  --info: 214 45% 78%;
+  --success: 56 48% 66%;
+  --destructive: 4 86% 73%;
+  --destructive-foreground: var(--indigo);
+  --bubble: 218 42% 28%;
+  --bubble-foreground: 214 40% 97%;
+  --border: 220 42% 19%;
+  --input: 216 24% 44%;
+  --ring: 22 92% 72%;
+  --overlay: 222 81% 3%;
+  --shadow-float: 0 16px 48px -12px hsl(222 81% 2% / 0.7), 0 2px 8px hsl(222 81% 2% / 0.4);
+}

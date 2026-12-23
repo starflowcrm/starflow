@@ -2,13 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import Link from "next/link";
-import { useTheme } from "next-themes";
-import { Moon, Sun, FolderPlus, FolderTree, Folder, GripVertical, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Film, Folder, FolderPlus, GripVertical, Image as ImageIcon, Trash2, Upload } from "lucide-react";
+import { AppShell } from "@/components/shell/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { EmptyState, Loading, Notice } from "@/components/ui/states";
 import { getAuthData, clearAuth, errorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 interface VaultItem {
   id: number;
@@ -56,7 +59,7 @@ function buildFolderOptions(folders: VaultFolder[], parentId: number | null = nu
   return sortFolders(folders)
     .filter((folder) => (folder.parent_id ?? null) === parentId)
     .flatMap((folder) => [
-      { id: folder.id, label: `${"— ".repeat(depth)}${folder.name}` },
+      { id: folder.id, label: `${"\u00a0\u00a0\u00a0".repeat(depth)}${folder.name}` },
       ...buildFolderOptions(folders, folder.id, depth + 1),
     ]);
 }
@@ -179,51 +182,60 @@ function FolderRow({
   return (
     // The wrapper also catches drags so drops in the gaps between rows land;
     // geometry is always measured against the row itself (rowRef), and the
-    // indicators are absolutely positioned overlays — nothing shifts layout
+    // indicators are absolutely positioned overlays, so nothing shifts layout
     // mid-drag, which is what made drops miss before.
     <div
       onDragOver={(e) => onDragOver(folder.id, e, rowRef.current)}
       onDrop={(e) => onDrop(folder.id, e, rowRef.current)}
-      className={isSubfolder ? "ml-4 border-l border-slate-200 dark:border-white/10 pl-3" : ""}
+      className={isSubfolder ? "ml-3 border-l pl-2" : ""}
     >
       <div
         ref={rowRef}
-        className={`group relative flex w-full items-center gap-2 rounded-md px-3 py-3 text-left text-sm ${
-          activeFolderId === folder.id ? "bg-violet-200/70 dark:bg-violet-600/30 text-slate-900 dark:text-white" : "text-slate-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5"
-        } ${isDragging ? "opacity-50" : "opacity-100"} ${isSubfolder ? "bg-black/[0.02] dark:bg-white/[0.03]" : ""} ${isPreviewInside ? "bg-blue-500/15 ring-1 ring-blue-400/70 shadow-[0_0_20px_rgba(96,165,250,0.18)]" : ""}`}
+        className={cn(
+          "relative flex w-full items-center gap-1 rounded-lg pl-2",
+          activeFolderId === folder.id ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60",
+          isDragging && "opacity-50",
+          isPreviewInside && "vault-row-drop-inside"
+        )}
       >
-        {isPreviewBefore && (
-          <div className="pointer-events-none absolute -top-[5px] left-0 right-0 h-[3px] rounded-full bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.7)]" />
-        )}
-        {isPreviewAfter && (
-          <div className="pointer-events-none absolute -bottom-[5px] left-0 right-0 h-[3px] rounded-full bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.7)]" />
-        )}
+        {isPreviewBefore && <div className="pointer-events-none absolute -top-[3px] left-0 right-0 h-[3px] rounded-full bg-primary" />}
+        {isPreviewAfter && <div className="pointer-events-none absolute -bottom-[3px] left-0 right-0 h-[3px] rounded-full bg-primary" />}
         <button
           type="button"
           draggable
           onDragStart={(e) => onDragStart(folder.id, e)}
           onDragEnd={onDragEnd}
           onClick={(e) => e.preventDefault()}
-          className="cursor-grab active:cursor-grabbing"
+          className="cursor-grab rounded active:cursor-grabbing max-md:hidden"
           aria-label={`Drag to reorder ${folder.name}`}
         >
-          <GripVertical className="h-4 w-4 shrink-0 text-slate-400 dark:text-gray-500" />
+          <GripVertical className="h-4 w-4 shrink-0 opacity-60" />
         </button>
-        <button type="button" onClick={() => onSelect(folder.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <Folder className={`h-4 w-4 shrink-0 ${isSubfolder ? "text-violet-600 dark:text-violet-300" : ""}`} />
+        <button
+          type="button"
+          aria-pressed={activeFolderId === folder.id}
+          onClick={() => onSelect(folder.id)}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded text-left font-medium md:min-h-10"
+        >
+          <Folder className="h-4 w-4 shrink-0" />
           <span className="truncate">{folder.name}</span>
-          {isSubfolder ? <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-violet-700 dark:text-violet-200">subfolder</span> : null}
         </button>
-        <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-          <button type="button" onClick={() => onMove(folder.id, "up")} className="text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white" aria-label={`Move ${folder.name} up`}>
-            ↑
-          </button>
-          <button type="button" onClick={() => onMove(folder.id, "down")} className="text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white" aria-label={`Move ${folder.name} down`}>
-            ↓
-          </button>
-          <button type="button" aria-label={`Delete ${folder.name}`} onClick={() => onDelete(folder.id)} className="text-red-400 opacity-70 hover:text-red-300 group-hover:opacity-100">
-            <Trash2 className="h-4 w-4" />
-          </button>
+        <div className="flex items-center">
+          {([
+            { label: `Move ${folder.name} up`, icon: ArrowUp, run: () => onMove(folder.id, "up") },
+            { label: `Move ${folder.name} down`, icon: ArrowDown, run: () => onMove(folder.id, "down") },
+            { label: `Delete ${folder.name}`, icon: Trash2, run: () => onDelete(folder.id) },
+          ]).map(({ label, icon: Icon, run }) => (
+            <button
+              key={label}
+              type="button"
+              aria-label={label}
+              onClick={run}
+              className="flex h-11 w-11 items-center justify-center rounded-md hover:text-foreground md:h-8 md:w-7"
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </button>
+          ))}
         </div>
       </div>
     </div>
@@ -263,7 +275,7 @@ function FolderTreeView({
   if (!children.length) return null;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       {children.map((folder) => (
         <div key={folder.id}>
           <FolderRow
@@ -305,7 +317,10 @@ export default function AccountVaultPage() {
   const router = useRouter();
   const params = useParams();
   const accountId = Number(params.id);
-  const { theme, setTheme } = useTheme();
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<{ kind: "folder" | "item"; id: number; name: string } | null>(null);
   const dragFrame = useRef<number | null>(null);
   const [mounted, setMounted] = useState(false);
   const [items, setItems] = useState<VaultItem[]>([]);
@@ -475,16 +490,20 @@ export default function AccountVaultPage() {
     form.append("account_id", String(accountId));
     if (selectedFolderId) form.append("folder_id", selectedFolderId);
 
+    setSaving(true);
+    setError("");
     try {
       const res = await authFetch("/vault/", { method: "POST", body: form });
       if (!res.ok) throw await failure(res, "Upload failed");
       setName("");
       setPrice("100");
       setSelectedFolderId("");
-      if (fileRef.current) fileRef.current.value = "";
+      setUploadOpen(false);
       await loadVault();
     } catch (err) {
       setError(errorMessage(err, "Upload failed"));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -497,14 +516,19 @@ export default function AccountVaultPage() {
     form.append("account_id", String(accountId));
     if (newFolderParentId) form.append("parent_id", newFolderParentId);
 
+    setSaving(true);
+    setError("");
     try {
       const res = await authFetch("/vault/folders", { method: "POST", body: form });
       if (!res.ok) throw await failure(res, "Failed to create folder");
       setNewFolderName("");
       setNewFolderParentId("");
+      setFolderOpen(false);
       await loadVault();
     } catch (err) {
       setError(errorMessage(err, "Failed to create folder"));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -526,7 +550,6 @@ export default function AccountVaultPage() {
   }
 
   async function handleDeleteFolder(folderId: number) {
-    if (!confirm("Delete this folder? Items inside it will be moved to No folder.")) return;
     try {
       const res = await authFetch(`/vault/folders/${folderId}`, { method: "DELETE" });
       if (!res.ok) {
@@ -553,7 +576,6 @@ export default function AccountVaultPage() {
   }
 
   async function deleteItem(id: number) {
-    if (!confirm("Delete this item?")) return;
     try {
       const res = await authFetch(`/vault/${id}`, { method: "DELETE" });
       if (!res.ok) throw await failure(res, "Failed to delete item");
@@ -563,163 +585,187 @@ export default function AccountVaultPage() {
     }
   }
 
-  if (!mounted) return null;
+  const uploadButton = <Button onClick={() => { setError(""); setUploadOpen(true); }}><Upload />Upload</Button>;
+  const folderSelect = (
+    <>
+      {folderOptions.map((folder) => (
+        <option key={folder.id} value={folder.id}>{folder.label}</option>
+      ))}
+    </>
+  );
+  const pageError = error && !uploadOpen && !folderOpen;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:bg-[radial-gradient(circle_at_top,_#1e1b4b,_#09090f_55%)] text-slate-900 dark:text-white">
-      <div className="border-b border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-4">
-            <Link href={`/accounts/${accountId}`} className="text-sm text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white">← Account Dashboard</Link>
-            <h1 className="text-xl font-semibold">Content Vault</h1>
+    <AppShell
+      title="Vault"
+      description="Photos and videos you can send from the inbox."
+      back={{ href: `/accounts/${accountId}`, label: "Account" }}
+      actions={uploadButton}
+    >
+      <div className="grid items-start gap-6 lg:grid-cols-[18rem_1fr]">
+        <section aria-labelledby="folders-title" className="rounded-xl border bg-card p-3">
+          <div className="mb-1 flex items-center justify-between pl-2">
+            <h2 id="folders-title" className="font-sans text-sm font-semibold">Folders</h2>
+            <Button variant="ghost" size="sm" onClick={() => { setError(""); setFolderOpen(true); }}><FolderPlus />New folder</Button>
           </div>
-          <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark") }>
-            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </Button>
-        </div>
-      </div>
-
-      <div className="mx-auto grid max-w-6xl gap-6 px-6 py-8 lg:grid-cols-[280px_1fr]">
-        <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 p-4">
-            <div className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-gray-200">
-              <FolderTree className="h-4 w-4" />
-              Folders
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveFolderFilter(null)}
-              onDragOver={handleRootDragOver}
-              onDragLeave={() => setRootDropActive(false)}
-              onDrop={handleRootDrop}
-              className={`mb-2 w-full rounded-md px-3 py-2 text-left text-sm transition-all ${
-                activeFolderFilter === null ? "bg-violet-200/70 dark:bg-violet-600/30" : "text-slate-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5"
-              } ${rootDropActive ? "bg-blue-500/15 ring-1 ring-blue-400/70" : ""}`}
-            >
-              All items
-              {draggingFolderId != null && (
-                <span className="ml-2 text-[10px] uppercase tracking-wide text-blue-600 dark:text-blue-300">drop here for top level</span>
-              )}
-            </button>
-            <FolderTreeView
-              folders={folders}
-              parentId={null}
-              depth={0}
-              activeFolderId={activeFolderFilter}
-              draggingFolderId={draggingFolderId}
-              dropPreview={dropPreview}
-              onSelect={setActiveFolderFilter}
-              onDelete={handleDeleteFolder}
-              onMove={handleMoveFolder}
-              onDragStart={handleDragStart}
-              onDragEnd={handleDragEnd}
-              onDragOver={handleDragOver}
-              onDrop={handleDrop}
-            />
-            <p className="mt-3 text-xs text-slate-400 dark:text-gray-500">Drag folders to reorder or nest them. Drop a folder on &ldquo;All items&rdquo; to move it back to the top level.</p>
-          </div>
-
-          <form onSubmit={handleCreateFolder} className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 p-4 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-gray-200">
-              <FolderPlus className="h-4 w-4" />
-              Add Folder
-            </div>
-            <div>
-              <Label htmlFor="folder-name">Folder name</Label>
-              <Input id="folder-name" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} placeholder="e.g. PPV / Holidays" />
-            </div>
-            <div>
-              <Label htmlFor="folder-parent">Parent folder</Label>
-              <select
-                id="folder-parent"
-                value={newFolderParentId}
-                onChange={(e) => setNewFolderParentId(e.target.value)}
-                className="mt-2 w-full rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#221f43] px-3 py-2 text-sm"
-              >
-                <option value="">Top level</option>
-                {folderOptions.map((folder) => (
-                  <option key={folder.id} value={folder.id}>{folder.label}</option>
-                ))}
-              </select>
-            </div>
-            <Button type="submit" className="w-full">Create Folder</Button>
-          </form>
-        </div>
-
-        <div className="space-y-6">
-          <form onSubmit={handleUpload} className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 p-5">
-            <h2 className="mb-2 text-lg font-semibold">Upload to Vault</h2>
-            <p className="mb-4 text-sm text-slate-500 dark:text-gray-400">Files are uploaded via Telethon. Organize them into folders as you go.</p>
-            <div className="grid gap-4 md:grid-cols-4">
-              <div className="md:col-span-2">
-                <Label htmlFor="vault-file">File (photo or video)</Label>
-                <Input id="vault-file" ref={fileRef} type="file" accept="image/*,video/*" className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="vault-name">Name</Label>
-                <Input id="vault-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pool video" className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="vault-price">Default star price</Label>
-                <Input id="vault-price" value={price} onChange={(e) => setPrice(e.target.value)} type="number" className="mt-2" />
-              </div>
-            </div>
-            <div className="mt-4 max-w-sm">
-              <Label htmlFor="vault-folder">Folder</Label>
-              <select
-                id="vault-folder"
-                value={selectedFolderId}
-                onChange={(e) => setSelectedFolderId(e.target.value)}
-                className="mt-2 w-full rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#221f43] px-3 py-2 text-sm"
-              >
-                <option value="">No folder</option>
-                {folderOptions.map((folder) => (
-                  <option key={folder.id} value={folder.id}>{folder.label}</option>
-                ))}
-              </select>
-            </div>
-            <Button type="submit" className="mt-4">Upload to Vault</Button>
-          </form>
-
-          {error ? <div role="alert" className="text-sm text-red-400">{error}</div> : null}
-
-          <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Vault Items</h2>
-              {loading ? <span className="text-sm text-slate-500 dark:text-gray-400">Loading...</span> : <span className="text-sm text-slate-500 dark:text-gray-400">{items.length} item(s)</span>}
-            </div>
-
-            {!loading && items.length === 0 ? (
-              <div className="py-16 text-center text-slate-500 dark:text-gray-400">Vault is empty, upload your first item above.</div>
-            ) : (
-              <div className="space-y-3">
-                {items.map((item) => (
-                  <div key={item.id} className="flex flex-col gap-3 rounded-lg border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-black/10 p-4 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <div className="font-medium">{item.name}</div>
-                      <div className="text-sm text-slate-500 dark:text-gray-400">{item.media_type} • {item.default_star_price} stars</div>
-                    </div>
-                    <div className="flex flex-col gap-2 md:flex-row md:items-center">
-                      <select
-                        aria-label={`Folder for ${item.name}`}
-                        value={item.folder_id ?? ""}
-                        onChange={(e) => moveItem(item.id, e.target.value)}
-                        className="rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#221f43] px-3 py-2 text-sm"
-                      >
-                        <option value="">No folder</option>
-                        {folderOptions.map((folder) => (
-                          <option key={folder.id} value={folder.id}>{folder.label}</option>
-                        ))}
-                      </select>
-                      <Button variant="destructive" onClick={() => deleteItem(item.id)}>Delete</Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+          <button
+            type="button"
+            aria-pressed={activeFolderFilter === null}
+            onClick={() => setActiveFolderFilter(null)}
+            onDragOver={handleRootDragOver}
+            onDragLeave={() => setRootDropActive(false)}
+            onDrop={handleRootDrop}
+            className={cn(
+              "mb-1 flex min-h-11 w-full items-center rounded-lg px-3 text-left font-medium md:min-h-10",
+              activeFolderFilter === null ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60",
+              rootDropActive && "vault-row-drop-inside"
             )}
+          >
+            All items
+            {draggingFolderId != null && <span className="ml-2 text-xs text-brand">Drop here for top level</span>}
+          </button>
+          <FolderTreeView
+            folders={folders}
+            parentId={null}
+            depth={0}
+            activeFolderId={activeFolderFilter}
+            draggingFolderId={draggingFolderId}
+            dropPreview={dropPreview}
+            onSelect={setActiveFolderFilter}
+            onDelete={(id) => setRemoving({ kind: "folder", id, name: folders.find((f) => f.id === id)?.name ?? "this folder" })}
+            onMove={handleMoveFolder}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+          />
+          {folders.length > 0 && (
+            <p className="px-2 pb-1 pt-3 text-xs text-muted-foreground max-md:hidden">
+              Drag folders to reorder or nest them. Drop one on All items to move it back to the top level.
+            </p>
+          )}
+        </section>
+
+        <section aria-labelledby="items-title" className="min-w-0">
+          {pageError && <Notice className="mb-4">{error}</Notice>}
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="items-title" className="text-lg font-semibold">
+              {folders.find((f) => f.id === activeFolderFilter)?.name ?? "All items"}
+            </h2>
+            {!loading && <span className="text-muted-foreground">{items.length} {items.length === 1 ? "item" : "items"}</span>}
           </div>
-        </div>
+
+          {loading ? (
+            <Loading />
+          ) : items.length === 0 ? (
+            <div className="rounded-xl border bg-card">
+              <EmptyState art="empty-vault" title={activeFolderFilter ? "This folder is empty" : "Your vault is empty"} action={uploadButton}>
+                Upload a photo or video once, then send it to any fan with a Star price.
+              </EmptyState>
+            </div>
+          ) : (
+            <ul className="divide-y rounded-xl border bg-card">
+              {items.map((item) => {
+                const Icon = item.media_type === "video" ? Film : ImageIcon;
+                return (
+                  <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 md:flex-nowrap md:px-4">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{item.name}</div>
+                      <div className="text-muted-foreground">
+                        <span className="capitalize">{item.media_type}</span>, {item.default_star_price} Stars
+                      </div>
+                    </div>
+                    <Select
+                      aria-label={`Folder for ${item.name}`}
+                      value={item.folder_id ?? ""}
+                      onChange={(e) => moveItem(item.id, e.target.value)}
+                      className="max-md:order-last md:w-44"
+                    >
+                      <option value="">No folder</option>
+                      {folderSelect}
+                    </Select>
+                    <Button
+                      variant="danger"
+                      size="icon"
+                      aria-label={`Delete ${item.name}`}
+                      onClick={() => setRemoving({ kind: "item", id: item.id, name: item.name })}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
-    </div>
+
+      <Dialog open={uploadOpen} onOpenChange={(open) => { setUploadOpen(open); if (!open) setError(""); }}>
+        <DialogContent className="md:max-w-md">
+          <DialogHeader><DialogTitle>Upload to vault</DialogTitle></DialogHeader>
+          <form onSubmit={handleUpload} className="space-y-4">
+            {error && <Notice>{error}</Notice>}
+            <div className="space-y-1.5">
+              <Label htmlFor="vault-file">Photo or video</Label>
+              <Input id="vault-file" ref={fileRef} type="file" accept="image/*,video/*" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vault-name">Name (optional)</Label>
+              <Input id="vault-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pool video" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="vault-price">Price in Stars</Label>
+                <Input id="vault-price" value={price} onChange={(e) => setPrice(e.target.value)} type="number" inputMode="numeric" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="vault-folder">Folder</Label>
+                <Select id="vault-folder" value={selectedFolderId} onChange={(e) => setSelectedFolderId(e.target.value)}>
+                  <option value="">No folder</option>
+                  {folderSelect}
+                </Select>
+              </div>
+            </div>
+            <Button type="submit" className="w-full" disabled={saving}>{saving ? "Uploading..." : "Upload"}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={folderOpen} onOpenChange={(open) => { setFolderOpen(open); if (!open) setError(""); }}>
+        <DialogContent className="md:max-w-md">
+          <DialogHeader><DialogTitle>New folder</DialogTitle></DialogHeader>
+          <form onSubmit={handleCreateFolder} className="space-y-4">
+            {error && <Notice>{error}</Notice>}
+            <div className="space-y-1.5">
+              <Label htmlFor="folder-name">Folder name</Label>
+              <Input id="folder-name" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} placeholder="e.g. Holidays" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="folder-parent">Inside</Label>
+              <Select id="folder-parent" value={newFolderParentId} onChange={(e) => setNewFolderParentId(e.target.value)}>
+                <option value="">Top level</option>
+                {folderSelect}
+              </Select>
+            </div>
+            <Button type="submit" className="w-full" disabled={saving}>{saving ? "Creating..." : "Create folder"}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!removing}
+        title={`Delete ${removing?.name ?? ""}?`}
+        description={removing?.kind === "folder" ? "Items inside it are kept and moved to No folder." : "It is removed from the vault. Messages already sent stay as they are."}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (removing?.kind === "folder") await handleDeleteFolder(removing.id);
+          else if (removing) await deleteItem(removing.id);
+        }}
+        onClose={() => setRemoving(null)}
+      />
+    </AppShell>
   );
 }

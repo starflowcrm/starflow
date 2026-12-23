@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { AppShell } from "@/components/shell/AppShell";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -120,121 +123,90 @@ export default function AccountSettingsPage() {
     } finally { setBotSaving(false); }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950">
-        <div className="animate-pulse text-slate-400 dark:text-white/40">Loading...</div>
-      </div>
-    );
-  }
+  const back = { href: `/accounts/${accountId}`, label: "Account" };
+  if (loading) return <AppShell title="Settings" back={back}><Loading /></AppShell>;
 
   if (!account) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950">
-        <div className="text-center space-y-3">
-          <p className="text-slate-400 dark:text-white/50">{loadError || "Account not found"}</p>
-          <Link href="/accounts"><Button variant="ghost" size="sm">Back to Accounts</Button></Link>
-        </div>
-      </div>
+      <AppShell title="Settings" back={back}>
+        <EmptyState title={loadError || "Account not found"} action={<Link href="/accounts" className={buttonVariants()}>Back to accounts</Link>} />
+      </AppShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950">
-      <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/10 px-6 py-4 flex items-center justify-between shadow-sm dark:shadow-none">
-        <div className="flex items-center gap-4">
-          <Link href={`/accounts/${accountId}`} className="text-slate-400 dark:text-white/50 hover:text-slate-600 dark:hover:text-white text-sm transition-colors">&larr; Account Dashboard</Link>
-          <h1 className="text-lg font-semibold text-slate-900 dark:text-white">Settings</h1>
-        </div>
-        <span className="text-sm text-slate-400 dark:text-white/40">{account.display_name || account.phone}</span>
-      </div>
-
-      <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
-        {/* Bot Token Section */}
-        <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-xl p-5 space-y-4 shadow-lg dark:shadow-none">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-slate-700 dark:text-white/80">Bot for Locked Media</h2>
-            <Link href="/docs/bot-setup" className="text-xs text-blue-600 dark:text-blue-400 hover:underline shrink-0">
-              Setup guide &rarr;
-            </Link>
+    <AppShell title="Settings" description={account.display_name || account.phone} back={back}>
+      <div className="max-w-2xl space-y-6">
+        <section className="space-y-5 rounded-xl border bg-card p-4 md:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Bot for locked media</h2>
+            <p className="mt-1 text-muted-foreground">
+              Your bot sends locked photos and videos and collects the Stars.{" "}
+              <Link href="/docs/bot-setup" className="font-medium text-brand underline underline-offset-2">Setup guide</Link>
+            </p>
           </div>
 
-          {hasBotToken && botTokenPreview && (
-            <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-400/10 px-3 py-2 rounded-lg border border-green-200 dark:border-green-400/20">
-              <span>Bot connected: {botTokenPreview}</span>
-            </div>
-          )}
+          {hasBotToken && botTokenPreview && <Notice tone="success">Bot connected: {botTokenPreview}</Notice>}
+          {botError && <Notice>{botError}</Notice>}
+          {botSuccess && <Notice tone="success">{botSuccess}</Notice>}
 
-          {botError && <div className="text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-2 rounded border border-red-200 dark:border-red-400/20">{botError}</div>}
-          {botSuccess && <div className="text-sm text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-400/10 p-2 rounded border border-green-200 dark:border-green-400/20">{botSuccess}</div>}
-
-          <div className="space-y-1">
-            <Label htmlFor="bot-token" className="text-xs text-slate-600 dark:text-white/60">
-              Bot Token <span className="text-slate-400 dark:text-white/40">(from @BotFather)</span>
-            </Label>
-            <Input id="bot-token" type="password" autoComplete="off"
+          <div className="space-y-1.5">
+            <Label htmlFor="bot-token">Bot token</Label>
+            <PasswordInput id="bot-token" autoComplete="off"
               placeholder={hasBotToken ? "Enter new token to replace existing" : "e.g. 8123456789:AAFxxx..."}
-              value={botToken} onChange={e => setBotToken(e.target.value)}
-              className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+              value={botToken} onChange={e => setBotToken(e.target.value)} />
+            <p className="text-xs text-muted-foreground">You get this from @BotFather in Telegram.</p>
           </div>
 
-          <div className="space-y-1">
-            <Label htmlFor="business-id" className="text-xs text-slate-600 dark:text-white/60">
-              Business Connection ID <span className="text-slate-400 dark:text-white/40">(fills in automatically)</span>
-            </Label>
-            <Input id="business-id" placeholder="Sent by your bot when you add it as a Business Bot"
-              value={businessConnectionId} onChange={e => setBusinessConnectionId(e.target.value)}
-              className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+          <div className="space-y-1.5">
+            <Label htmlFor="business-id">Business connection ID</Label>
+            <Input id="business-id" placeholder="Fills in automatically"
+              value={businessConnectionId} onChange={e => setBusinessConnectionId(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Your bot sends it when you add it as a Business Bot.</p>
           </div>
 
-          <p className="text-xs text-slate-400 dark:text-white/40">
-            Stars earned go to this bot&apos;s wallet. Withdraw via BotFather &rarr; Monetization &rarr; Withdraw.
+          <p className="text-muted-foreground">
+            Stars go to this bot&apos;s wallet. Withdraw them in BotFather, under Monetization.
           </p>
 
-          <Button size="sm" className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500"
-            onClick={handleSaveBotToken}
+          <Button onClick={handleSaveBotToken} className="max-md:w-full"
             disabled={botSaving || (!botToken && !businessConnectionId)}>
-            {botSaving ? "Saving..." : "Save Bot Settings"}
+            {botSaving ? "Saving..." : "Save bot settings"}
           </Button>
-        </div>
+        </section>
 
-        {/* Proxy Section */}
-        <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-xl p-5 space-y-4 shadow-lg dark:shadow-none">
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-white/80">SOCKS5 Proxy</h2>
-          {proxySuccess && <div className="text-sm text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-400/10 p-2 rounded border border-green-200 dark:border-green-400/20">{proxySuccess}</div>}
+        <section className="space-y-5 rounded-xl border bg-card p-4 md:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Proxy</h2>
+            <p className="mt-1 text-muted-foreground">Optional. Connects this account to Telegram through your own SOCKS5 proxy.</p>
+          </div>
+          {proxySuccess && <Notice tone="success">{proxySuccess}</Notice>}
+          {proxyError && <Notice>{proxyError}</Notice>}
 
-          {proxyError && <div role="alert" className="text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-2 rounded border border-red-200 dark:border-red-400/20">{proxyError}</div>}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="proxy-host" className="text-xs text-slate-600 dark:text-white/60">Host</Label>
-              <Input id="proxy-host" placeholder="127.0.0.1" value={proxyHost} onChange={e => setProxyHost(e.target.value)}
-                className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="proxy-host">Host</Label>
+              <Input id="proxy-host" placeholder="127.0.0.1" value={proxyHost} onChange={e => setProxyHost(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="proxy-port" className="text-xs text-slate-600 dark:text-white/60">Port</Label>
-              <Input id="proxy-port" type="number" placeholder="1080" value={proxyPort} onChange={e => setProxyPort(e.target.value)}
-                className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+            <div className="space-y-1.5">
+              <Label htmlFor="proxy-port">Port</Label>
+              <Input id="proxy-port" type="number" inputMode="numeric" placeholder="1080" value={proxyPort} onChange={e => setProxyPort(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="proxy-user" className="text-xs text-slate-600 dark:text-white/60">Username (optional)</Label>
-              <Input id="proxy-user" placeholder="user" value={proxyUsername} onChange={e => setProxyUsername(e.target.value)}
-                className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+            <div className="space-y-1.5">
+              <Label htmlFor="proxy-user">Username (optional)</Label>
+              <Input id="proxy-user" autoComplete="off" placeholder="user" value={proxyUsername} onChange={e => setProxyUsername(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="proxy-pass" className="text-xs text-slate-600 dark:text-white/60">Password (optional)</Label>
-              <Input id="proxy-pass" type="password" autoComplete="new-password" placeholder={hasProxyPassword ? "Saved. Leave blank to keep it" : "pass"} value={proxyPassword} onChange={e => setProxyPassword(e.target.value)}
-                className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+            <div className="space-y-1.5">
+              <Label htmlFor="proxy-pass">Password (optional)</Label>
+              <PasswordInput id="proxy-pass" autoComplete="new-password" placeholder={hasProxyPassword ? "Saved. Leave blank to keep it" : "pass"} value={proxyPassword} onChange={e => setProxyPassword(e.target.value)} />
             </div>
           </div>
 
           <div className="flex gap-2">
-            <Button size="sm" className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500"
-              onClick={handleSaveProxy} disabled={proxySaving}>
-              {proxySaving ? "Saving..." : "Save Proxy"}
+            <Button onClick={handleSaveProxy} disabled={proxySaving} className="max-md:flex-1">
+              {proxySaving ? "Saving..." : "Save proxy"}
             </Button>
-            <Button size="sm" variant="ghost" className="text-slate-400 dark:text-white/40 hover:text-slate-600 dark:hover:text-white"
-              onClick={() => setConfirmClear(true)} disabled={proxySaving}>Clear</Button>
+            <Button variant="ghost" onClick={() => setConfirmClear(true)} disabled={proxySaving}>Clear</Button>
           </div>
           <ConfirmDialog
             open={confirmClear}
@@ -244,8 +216,8 @@ export default function AccountSettingsPage() {
             onConfirm={handleClearProxy}
             onClose={() => setConfirmClear(false)}
           />
-        </div>
+        </section>
       </div>
-    </div>
+    </AppShell>
   );
 }

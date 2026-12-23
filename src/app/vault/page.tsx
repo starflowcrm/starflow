@@ -1,0 +1,76 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { AppShell } from "@/components/shell/AppShell";
+import { Avatar } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
+import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { accountsApi, errorMessage, getAuthData } from "@/lib/api";
+
+interface Account {
+  id: number;
+  phone: string;
+  display_name: string | null;
+  username: string | null;
+}
+
+/** Every vault belongs to one account, so this page picks the account. */
+export default function VaultPickerPage() {
+  const router = useRouter();
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const list: Account[] = await accountsApi.list();
+      if (list.length === 1) router.replace(`/accounts/${list[0].id}/vault`);
+      else setAccounts(list);
+    } catch (err) {
+      setError(errorMessage(err, "Could not load accounts"));
+    }
+  }, [router]);
+
+  useEffect(() => {
+    const auth = getAuthData();
+    if (!auth?.token) { router.replace("/login"); return; }
+    if (auth.role !== "agency") { router.replace("/inbox"); return; }
+    load();
+  }, [router, load]);
+
+  return (
+    <AppShell title="Vault" description="Each account has its own vault. Pick one to open it.">
+      {error ? (
+        <Notice onRetry={load}>{error}</Notice>
+      ) : !accounts ? (
+        <Loading />
+      ) : accounts.length === 0 ? (
+        <EmptyState
+          art="empty-vault"
+          title="Connect an account first"
+          action={<Link href="/accounts" className={buttonVariants()}>Go to accounts</Link>}
+        >
+          Your photos and videos are stored per Telegram account.
+        </EmptyState>
+      ) : (
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          {accounts.map((a) => (
+            <li key={a.id}>
+              <Link href={`/accounts/${a.id}/vault`} className="flex items-center gap-3 p-4 transition-colors hover:bg-accent/60 focus-visible:ring-inset focus-visible:ring-offset-0">
+                <Avatar name={a.display_name} fallback={a.phone} accountId={a.id} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{a.display_name || a.phone}</span>
+                  <span className="block truncate text-muted-foreground">{a.username ? `@${a.username}` : a.phone}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </AppShell>
+  );
+}

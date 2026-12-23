@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DocsShell } from "@/components/shell/DocsShell";
+import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Bot Setup Guide — Starflow",
+  title: "Bot setup guide",
   description:
     "How to create a Telegram bot, add its token to Starflow, and connect it as a Business Bot so you can send locked media for Stars.",
 };
 
-const card =
-  "bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-xl shadow-lg dark:shadow-none";
+const card = "rounded-xl border bg-card";
 
 function Step({
   n,
@@ -22,17 +23,17 @@ function Step({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`${card} p-6`}>
+    <section className={`${card} p-4 md:p-6`}>
       <div className="flex items-start gap-4">
-        <div className="shrink-0 w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-semibold flex items-center justify-center shadow-md">
+        <div className="shrink-0 w-8 h-8 rounded-full bg-secondary text-secondary-foreground font-semibold flex items-center justify-center">
           {n}
         </div>
         <div className="flex-1 min-w-0 space-y-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+            <h2 className="text-lg font-semibold">
               {title}
             </h2>
-            <span className="text-xs text-slate-400 dark:text-white/40">{time}</span>
+            <span className="text-xs text-muted-foreground">{time}</span>
           </div>
           {children}
         </div>
@@ -51,66 +52,52 @@ function Note({
   children: React.ReactNode;
 }) {
   const tones = {
-    info: "bg-blue-100/70 dark:bg-blue-400/10 border-blue-200 dark:border-blue-400/20 text-blue-900 dark:text-blue-200",
-    warn: "bg-amber-100/70 dark:bg-amber-400/10 border-amber-200 dark:border-amber-400/20 text-amber-900 dark:text-amber-200",
+    info: "border-info/30 bg-info/10",
+    warn: "border-primary/40 bg-primary/10",
   };
   return (
-    <div className={`text-sm rounded-lg border px-3 py-2.5 space-y-1 ${tones[tone]}`}>
+    <div className={`rounded-lg border px-3.5 py-3 space-y-1 ${tones[tone]}`}>
       <p className="font-semibold">{title}</p>
-      <div className="opacity-90 space-y-1.5">{children}</div>
+      <div className="space-y-1.5 text-muted-foreground">{children}</div>
     </div>
   );
 }
 
 function Code({ children }: { children: React.ReactNode }) {
   return (
-    <code className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-slate-800 dark:text-white/90 text-[0.85em] font-mono break-all">
+    <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-[0.9em] font-mono break-words">
       {children}
     </code>
   );
 }
 
-const body = "text-sm text-slate-600 dark:text-white/60 leading-relaxed";
+const body = "text-muted-foreground leading-relaxed";
 const list = `${body} list-disc pl-5 space-y-1.5`;
 
 export default function BotSetupGuidePage() {
   return (
-    <div className="min-h-screen">
-      <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/10 px-6 py-4 shadow-sm dark:shadow-none">
-        <div className="max-w-3xl mx-auto flex items-center gap-4">
-          <Link
-            href="/accounts"
-            className="text-slate-400 dark:text-white/50 hover:text-slate-600 dark:hover:text-white text-sm transition-colors"
-          >
-            &larr; Accounts
-          </Link>
-          <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
-            Bot Setup Guide
-          </h1>
-        </div>
-      </div>
-
-      <div className="max-w-3xl mx-auto px-6 py-8 space-y-5">
-        <section className={`${card} p-6 space-y-3`}>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+    <DocsShell title="Bot setup guide" description="Send locked photos and videos that fans unlock with Telegram Stars.">
+      <div className="max-w-2xl space-y-4">
+        <section className={`${card} p-4 md:p-6 space-y-3`}>
+          <h2 className="text-lg font-semibold">
             What this bot is for
           </h2>
           <p className={body}>
-            Starflow sends <strong className="font-semibold text-slate-700 dark:text-white/80">locked media</strong> through
+            Starflow sends <strong className="font-semibold text-foreground">locked media</strong> through
             your own Telegram bot. A locked photo or video arrives blurred, and the fan pays in
             Telegram Stars to unlock it. The Stars land in your bot&apos;s wallet.
           </p>
           <p className={body}>
             Telegram will not let a bot send paid media into your personal chats unless that bot
-            is attached to your account as a <strong className="font-semibold text-slate-700 dark:text-white/80">Business Bot</strong>.
+            is attached to your account as a <strong className="font-semibold text-foreground">Business Bot</strong>.
             That is the part people miss. Pasting a token into Starflow is only half of it. The
             other half happens inside the Telegram app, in step 3.
           </p>
           <p className={body}>Whole thing takes about ten minutes.</p>
         </section>
 
-        <section className={`${card} p-6 space-y-3`}>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+        <section className={`${card} p-4 md:p-6 space-y-3`}>
+          <h2 className="text-lg font-semibold">
             Before you start
           </h2>
           <ul className={list}>
@@ -119,7 +106,7 @@ export default function BotSetupGuidePage() {
               want to sell into.
             </li>
             <li>
-              <strong className="font-semibold text-slate-700 dark:text-white/80">
+              <strong className="font-semibold text-foreground">
                 No Telegram Premium required.
               </strong>{" "}
               Connecting a chatbot is free on every account. Most other Telegram Business features
@@ -173,32 +160,32 @@ export default function BotSetupGuidePage() {
         <Step n={2} title="Add the token to Starflow" time="about 1 minute">
           <ol className={`${body} list-decimal pl-5 space-y-1.5`}>
             <li>
-              Go to <strong className="font-semibold text-slate-700 dark:text-white/80">Accounts</strong>,
+              Go to <strong className="font-semibold text-foreground">Accounts</strong>,
               pick any account, then open{" "}
-              <strong className="font-semibold text-slate-700 dark:text-white/80">Settings</strong>.
+              <strong className="font-semibold text-foreground">Settings</strong>.
             </li>
             <li>
-              Find the <strong className="font-semibold text-slate-700 dark:text-white/80">Bot for Locked Media</strong>{" "}
+              Find the <strong className="font-semibold text-foreground">Bot for locked media</strong>{" "}
               panel.
             </li>
             <li>
-              Paste the token into <strong className="font-semibold text-slate-700 dark:text-white/80">Bot Token</strong>.
+              Paste the token into <strong className="font-semibold text-foreground">Bot token</strong>.
             </li>
             <li>
               Leave{" "}
-              <strong className="font-semibold text-slate-700 dark:text-white/80">Business Connection ID</strong>{" "}
+              <strong className="font-semibold text-foreground">Business connection ID</strong>{" "}
               empty. It fills itself in during step 3. Typing something in there by hand is the
               most common way people break this.
             </li>
             <li>
-              Click <strong className="font-semibold text-slate-700 dark:text-white/80">Save Bot Settings</strong>.
+              Click <strong className="font-semibold text-foreground">Save bot settings</strong>.
             </li>
           </ol>
           <Note tone="warn" title="Saved does not mean working yet">
             <p>
               Starflow stores the token without testing it, so a typo still shows a green
               confirmation. The real proof comes at the end of step 4, when the Business
-              Connection ID appears on its own. Until that field is populated, assume it is not
+              connection ID appears on its own. Until that field is populated, assume it is not
               connected.
             </p>
           </Note>
@@ -212,7 +199,7 @@ export default function BotSetupGuidePage() {
           <ol className={`${body} list-decimal pl-5 space-y-1.5`}>
             <li>
               Open Telegram and go to{" "}
-              <strong className="font-semibold text-slate-700 dark:text-white/80">
+              <strong className="font-semibold text-foreground">
                 Settings, then Telegram Business, then Chatbots
               </strong>
               .
@@ -226,7 +213,7 @@ export default function BotSetupGuidePage() {
             </li>
             <li>
               Turn on the permission that lets the bot{" "}
-              <strong className="font-semibold text-slate-700 dark:text-white/80">reply to and manage messages</strong>.
+              <strong className="font-semibold text-foreground">reply to and manage messages</strong>.
               Without it Telegram refuses to send the paid media and your chatters will see an
               error when they try.
             </li>
@@ -244,13 +231,13 @@ export default function BotSetupGuidePage() {
         <Step n={4} title="Confirm it actually connected" time="about 1 minute">
           <p className={body}>
             The moment you save in step 3, your bot messages you{" "}
-            <strong className="font-semibold text-slate-700 dark:text-white/80">
+            <strong className="font-semibold text-foreground">
               Business Bot connected
             </strong>{" "}
             along with your connection ID. Starflow writes that ID down automatically.
           </p>
           <p className={body}>
-            Go back to the Settings page and reload it. The Business Connection ID field should now
+            Go back to the Settings page and reload it. The Business connection ID field should now
             be filled in. That is the only reliable sign the whole chain is live, so check it
             rather than trusting the green save banner.
           </p>
@@ -262,13 +249,13 @@ export default function BotSetupGuidePage() {
             </p>
             <p>
               The missing message alone is harmless. The connection can be fine even when the DM
-              fails. Judge it by whether the Business Connection ID filled in, not by the DM.
+              fails. Judge it by whether the Business connection ID filled in, not by the DM.
             </p>
           </Note>
         </Step>
 
-        <section className={`${card} p-6 space-y-3`}>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+        <section className={`${card} p-4 md:p-6 space-y-3`}>
+          <h2 className="text-lg font-semibold">
             Sending your first locked media
           </h2>
           <p className={body}>
@@ -282,8 +269,8 @@ export default function BotSetupGuidePage() {
           </ul>
         </section>
 
-        <section className={`${card} p-6 space-y-3`}>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+        <section className={`${card} p-4 md:p-6 space-y-3`}>
+          <h2 className="text-lg font-semibold">
             Getting paid out
           </h2>
           <p className={body}>
@@ -302,15 +289,15 @@ export default function BotSetupGuidePage() {
           </ul>
         </section>
 
-        <section className={`${card} p-6 space-y-4`}>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+        <section className={`${card} p-4 md:p-6 space-y-4`}>
+          <h2 className="text-lg font-semibold">
             When something is wrong
           </h2>
 
           <div className="space-y-3">
             <div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-white/80">
-                Business Connection ID never fills in
+              <p className="font-semibold">
+                Business connection ID never fills in
               </p>
               <p className={body}>
                 Most likely the token has a typo, so re-copy it from BotFather and save again.
@@ -321,7 +308,7 @@ export default function BotSetupGuidePage() {
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-white/80">
+              <p className="font-semibold">
                 Bot token not configured. Set it in Accounts settings.
               </p>
               <p className={body}>
@@ -331,7 +318,7 @@ export default function BotSetupGuidePage() {
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-white/80">
+              <p className="font-semibold">
                 Telegram API error when sending locked media
               </p>
               <p className={body}>
@@ -342,7 +329,7 @@ export default function BotSetupGuidePage() {
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-white/80">
+              <p className="font-semibold">
                 Everything looks right but it still will not connect
               </p>
               <p className={body}>
@@ -354,7 +341,7 @@ export default function BotSetupGuidePage() {
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-white/80">
+              <p className="font-semibold">
                 It worked before and suddenly stopped
               </p>
               <p className={body}>
@@ -365,21 +352,11 @@ export default function BotSetupGuidePage() {
           </div>
         </section>
 
-        <div className="flex flex-wrap gap-3 pb-4">
-          <Link
-            href="/accounts"
-            className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-colors shadow-md"
-          >
-            Go to Accounts
-          </Link>
-          <Link
-            href="/inbox"
-            className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white border border-slate-200/70 dark:border-white/10 bg-white/50 dark:bg-white/5 transition-colors"
-          >
-            Open Inbox
-          </Link>
+        <div className="flex flex-wrap gap-2 pt-2">
+          <Link href="/accounts" className={buttonVariants()}>Go to accounts</Link>
+          <Link href="/inbox" className={buttonVariants({ variant: "ghost" })}>Open inbox</Link>
         </div>
       </div>
-    </div>
+    </DocsShell>
   );
 }

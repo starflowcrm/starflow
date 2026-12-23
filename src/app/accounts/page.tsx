@@ -3,17 +3,21 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useTheme } from "next-themes";
-import { Moon, Sun } from "lucide-react";
+import { CheckCircle2, LayoutGrid, Loader2, Pencil, Plus, RefreshCw, Unplug } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { Button } from "@/components/ui/button";
+import { AppShell } from "@/components/shell/AppShell";
+import { Avatar } from "@/components/ui/avatar";
+import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { getAuthData, accountsApi, clearAuth, errorMessage } from "@/lib/api";
+import { getAuthData, accountsApi, errorMessage } from "@/lib/api";
 import { starflowWS } from "@/lib/ws";
+import { cn } from "@/lib/utils";
 
 interface Account {
   id: number;
@@ -37,8 +41,6 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function AccountsPage() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,8 +69,6 @@ export default function AccountsPage() {
   const [authToken, setAuthToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     const authData = getAuthData();
@@ -267,282 +267,241 @@ export default function AccountsPage() {
     clearQrTimers();
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950 relative overflow-hidden">
-        <div className="blob blob-1 w-72 h-72 bg-blue-500 top-20 -left-20" />
-        <div className="blob blob-2 w-96 h-96 bg-indigo-500 -top-10 right-10" />
-        <div className="animate-pulse text-slate-400 dark:text-white/40">Loading...</div>
-      </div>
-    );
-  }
+  const connectButton = (
+    <Button onClick={() => setDialogOpen(true)}><Plus />Connect account</Button>
+  );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950 relative overflow-hidden">
-      {/* Animated blobs */}
-      <div className="blob blob-1 w-72 h-72 bg-blue-500 top-20 -left-20" />
-      <div className="blob blob-2 w-96 h-96 bg-indigo-500 -top-10 right-10" />
-      <div className="blob blob-3 w-64 h-64 bg-violet-500 bottom-10 left-1/3" />
+    <AppShell
+      title="Accounts"
+      description="The Telegram accounts your team answers from."
+      actions={accounts.length > 0 && connectButton}
+      live
+    >
+      <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetDialog(); }}>
+        <DialogContent className="space-y-5 md:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Connect a Telegram account</DialogTitle>
+          </DialogHeader>
 
-      {/* Top bar */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white/70 dark:bg-white/5 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/10 shadow-sm dark:shadow-none sticky top-0 z-50">
-        <div className="flex items-center gap-4">
-          <span className="text-lg font-bold bg-gradient-to-r from-blue-500 to-indigo-500 bg-clip-text text-transparent">Starflow</span>
-          <nav className="flex items-center gap-1">
-            <Link href="/inbox"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">Inbox</Button></Link>
-            <Link href="/accounts"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-900 dark:text-white bg-black/5 dark:bg-white/10">Accounts</Button></Link>
-            <Link href="/chatters"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">Chatters</Button></Link>
-            <Link href="/billing"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">Billing</Button></Link>
-          </nav>
-        </div>
-        <div className="flex items-center gap-2">
-          {mounted && (
-            <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="p-2 rounded-lg bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/70 dark:border-white/10 transition-all text-slate-700 dark:text-white/70" aria-label="Toggle theme">
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          )}
-          <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60" onClick={() => { clearAuth(); starflowWS.disconnect(); router.push("/login"); }}>Logout</Button>
-        </div>
-      </div>
+          <div className="flex gap-1 rounded-lg bg-muted p-1">
+            {(["qr", "phone"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                aria-pressed={activeTab === tab}
+                className={cn(
+                  "min-h-10 flex-1 rounded-md font-medium transition-colors max-md:min-h-11",
+                  activeTab === tab ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+                )}
+                onClick={() => { setActiveTab(tab); setError(""); }}
+              >
+                {tab === "qr" ? "QR code" : "Phone number"}
+              </button>
+            ))}
+          </div>
 
-      <div className="max-w-4xl mx-auto p-6 relative z-10">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">Telegram Accounts</h1>
-          <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetDialog(); }}>
-            <DialogTrigger asChild>
-              <Button className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-500/25">Connect Account</Button>
-            </DialogTrigger>
-            <DialogContent className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl border border-slate-200/70 dark:border-white/10 sm:max-w-md shadow-2xl">
-              <DialogHeader>
-                <DialogTitle className="text-slate-900 dark:text-white">Connect Telegram Account</DialogTitle>
-              </DialogHeader>
+          {error && <Notice>{error}</Notice>}
 
-              <div className="flex border-b border-slate-200/70 dark:border-white/10 mb-4">
-                <button className={`flex-1 py-2 text-sm font-medium transition-colors ${activeTab === "qr" ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-500" : "text-slate-400 dark:text-white/40 hover:text-slate-600 dark:hover:text-white"}`}
-                  onClick={() => { setActiveTab("qr"); setError(""); }}>QR Code</button>
-                <button className={`flex-1 py-2 text-sm font-medium transition-colors ${activeTab === "phone" ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-500" : "text-slate-400 dark:text-white/40 hover:text-slate-600 dark:hover:text-white"}`}
-                  onClick={() => { setActiveTab("phone"); setError(""); }}>Phone Number</button>
-              </div>
-
-              {error && <div className="text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-3 rounded-lg border border-red-200 dark:border-red-400/20">{error}</div>}
-
-              {activeTab === "qr" && (
-                <div className="flex flex-col items-center gap-4 py-2">
-                  {qrStatus === "loading" && (
-                    <div className="w-48 h-48 flex items-center justify-center">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
-                    </div>
-                  )}
-                  {qrStatus === "pending" && qrUrl && (
-                    <>
-                      <div className="bg-white p-3 rounded-lg shadow-lg">
-                        <QRCodeSVG value={qrUrl} size={192} />
-                      </div>
-                      <p className="text-sm text-slate-500 dark:text-white/50 text-center">
-                        Open Telegram &rarr; Settings &rarr; Devices &rarr; Scan QR Code
-                      </p>
-                    </>
-                  )}
-                  {qrStatus === "success" && (
-                    <div className="w-48 h-48 flex flex-col items-center justify-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-500/20 flex items-center justify-center">
-                        <svg className="w-6 h-6 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                        </svg>
-                      </div>
-                      <p className="text-green-600 dark:text-green-400 font-medium">Connected!</p>
-                    </div>
-                  )}
-                  {qrStatus === "needs_password" && (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        setTwoFaSubmitting(true); setError("");
-                        try {
-                          const result = await accountsApi.submitQrPassword(qrAuthToken, twoFaPassword);
-                          if (result.status === "success" && result.account) {
-                            setQrStatus("success");
-                            setAccounts((prev) => upsertAccount(prev, result.account));
-                            setTimeout(() => { setDialogOpen(false); resetDialog(); }, 1000);
-                          } else { setError(result.error || "Invalid password"); }
-                        } catch (err) { setError(err instanceof Error ? err.message : "Failed to submit password"); }
-                        finally { setTwoFaSubmitting(false); }
-                      }}
-                      className="flex flex-col items-center gap-4 py-2 w-full"
-                    >
-                      <div className="w-12 h-12 rounded-full bg-yellow-100 dark:bg-yellow-500/20 flex items-center justify-center">
-                        <svg className="w-6 h-6 text-yellow-600 dark:text-yellow-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                        </svg>
-                      </div>
-                      <p className="text-sm text-slate-500 dark:text-white/50 text-center">
-                        This account has two-factor authentication enabled. Enter your Telegram 2FA password.
-                      </p>
-                      <Input type="password" aria-label="Two-factor password" placeholder="2FA Password" value={twoFaPassword}
-                        onChange={(e) => setTwoFaPassword(e.target.value)} required
-                        className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
-                      <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={twoFaSubmitting}>
-                        {twoFaSubmitting ? "Verifying..." : "Submit Password"}
-                      </Button>
-                    </form>
-                  )}
-                  {qrStatus === "expired" && (
-                    <div className="w-48 h-48 flex flex-col items-center justify-center gap-3">
-                      <p className="text-sm text-slate-400 dark:text-white/40">QR code expired</p>
-                      <Button size="sm" className="bg-gradient-to-r from-blue-600 to-indigo-600"
-                        onClick={() => { setQrStatus("idle"); startQrAuth(); }}>Refresh</Button>
-                    </div>
-                  )}
-                  {qrStatus === "idle" && (
-                    <div className="w-48 h-48 flex items-center justify-center">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
-                    </div>
-                  )}
+          {activeTab === "qr" && (
+            <div className="flex flex-col items-center gap-4">
+              {(qrStatus === "loading" || qrStatus === "idle") && (
+                <div role="status" aria-label="Loading QR code" className="flex h-[216px] w-[216px] items-center justify-center rounded-xl border">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
               )}
-
-              {activeTab === "phone" && (
+              {qrStatus === "pending" && qrUrl && (
                 <>
-                  {step === "phone" && (
-                    <form onSubmit={handleStartAuth} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="tg-phone" className="text-slate-700 dark:text-white/70">Phone Number (with country code)</Label>
-                        <Input id="tg-phone" placeholder="+1234567890" value={phone}
-                          onChange={(e) => setPhone(e.target.value)} required
-                          className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
-                      </div>
-                      <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={submitting}>
-                        {submitting ? "Sending..." : "Send Code"}
-                      </Button>
-                    </form>
-                  )}
-                  {step === "code" && (
-                    <form onSubmit={handleVerifyCode} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="tg-code" className="text-slate-700 dark:text-white/70">Verification Code</Label>
-                        <Input id="tg-code" autoComplete="one-time-code" placeholder="12345" value={code}
-                          onChange={(e) => setCode(e.target.value)} required
-                          className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
-                        <p className="text-xs text-slate-400 dark:text-white/40">Check your Telegram app for the code</p>
-                      </div>
-                      <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={submitting}>
-                        {submitting ? "Verifying..." : "Verify"}
-                      </Button>
-                    </form>
-                  )}
-                  {step === "password" && (
-                    <form onSubmit={handleVerifyPassword} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="tg-2fa" className="text-slate-700 dark:text-white/70">Two-Factor Password</Label>
-                        <Input id="tg-2fa" type="password" placeholder="2FA Password" value={twoFaPassword}
-                          onChange={(e) => setTwoFaPassword(e.target.value)} required autoFocus
-                          className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
-                        <p className="text-xs text-slate-400 dark:text-white/40">
-                          This account has two-factor authentication enabled. Enter your Telegram 2FA password.
-                        </p>
-                      </div>
-                      <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={submitting}>
-                        {submitting ? "Verifying..." : "Submit Password"}
-                      </Button>
-                    </form>
-                  )}
+                  {/* Scanners need dark on white, in both themes */}
+                  <div className="rounded-xl border bg-paper p-3">
+                    <QRCodeSVG value={qrUrl} size={192} />
+                  </div>
+                  <ol className="list-inside list-decimal space-y-1 text-muted-foreground">
+                    <li>Open Telegram on the phone with this account</li>
+                    <li>Go to Settings, then Devices</li>
+                    <li>Tap Link Desktop Device and scan this code</li>
+                  </ol>
                 </>
               )}
-            </DialogContent>
-          </Dialog>
-        </div>
-
-        <ConfirmDialog
-          open={!!removing}
-          title={`Disconnect ${removing?.display_name || removing?.phone || "account"}?`}
-          description="This logs Starflow out of the Telegram account. New messages stop arriving here, and you need to log in again to reconnect it."
-          confirmLabel="Disconnect"
-          onConfirm={async () => { if (removing) await handleDisconnect(removing.id); }}
-          onClose={() => setRemoving(null)}
-        />
-
-        {loadError && (
-          <div role="alert" className="mb-3 text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-3 rounded-lg border border-red-200 dark:border-red-400/20">
-            {loadError}{" "}
-            <button onClick={loadAccounts} className="underline">Try again</button>
-          </div>
-        )}
-
-        <div className="space-y-3">
-          {accounts.length === 0 && loadError ? null : accounts.length === 0 ? (
-            <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl p-8 text-center text-slate-400 dark:text-white/40">
-              No Telegram accounts connected yet
-            </div>
-          ) : (
-            accounts.map((account) => (
-              <div key={account.id} className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl overflow-hidden transition-all hover:border-blue-300/50 dark:hover:border-white/20 shadow-lg dark:shadow-none">
-                <div className="p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      {editingId === account.id ? (
-                        <form className="flex items-center gap-2"
-                          onSubmit={(e) => { e.preventDefault(); handleRename(account.id); }}>
-                          <Input aria-label="Account name" value={editName} onChange={(e) => setEditName(e.target.value)}
-                            className="h-7 w-48 bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10 text-sm" autoFocus
-                            onKeyDown={(e) => { if (e.key === "Escape") setEditingId(null); }} />
-                          <Button type="submit" variant="ghost" size="sm" className="h-7 text-green-600 dark:text-green-400 text-xs px-2">Save</Button>
-                          <Button type="button" variant="ghost" size="sm" className="h-7 text-slate-400 text-xs px-2" onClick={() => setEditingId(null)}>Cancel</Button>
-                        </form>
-                      ) : (
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                          <button type="button" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                          onClick={() => { setEditingId(account.id); setEditName(account.display_name || account.phone); }}
-                          title="Click to rename">
-                          {account.display_name || account.phone}
-                          </button>
-                        </h3>
-                      )}
-                      {account.proxy_host && (
-                        <Badge className="bg-purple-100 dark:bg-purple-600/20 text-purple-700 dark:text-purple-400 text-xs border-0">Proxy</Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge className={isConnected(account) ? "bg-green-100 dark:bg-green-600/20 text-green-700 dark:text-green-400 border-0" : account.is_active ? "bg-red-100 dark:bg-red-600/20 text-red-700 dark:text-red-400 border-0" : "bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-white/50 border-0"}>
-                        {statusLabel(account)}
-                      </Badge>
-                      {account.is_active && (
-                        <Button variant="ghost" size="sm" className="text-purple-600 dark:text-purple-400 hover:text-purple-500 text-xs"
-                          disabled={syncingId !== null || !isConnected(account)}
-                          onClick={() => handleSync(account.id)}>
-                          {syncingId === account.id ? "Syncing..." : "Sync Chat History"}
-                        </Button>
-                      )}
-                      <Link href={`/accounts/${account.id}`}>
-                        <Button variant="ghost" size="sm" className="text-blue-600 dark:text-blue-400 hover:text-blue-500 text-xs">Dashboard &rarr;</Button>
-                      </Link>
-                      {account.is_active && (
-                        <Button variant="ghost" size="sm" className="text-red-500 dark:text-red-400 hover:text-red-400" onClick={() => setRemoving(account)}>Disconnect</Button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-sm text-slate-500 dark:text-white/50 space-y-1">
-                    <div>Phone: {account.phone}</div>
-                    {account.username && <div>@{account.username}</div>}
-                    {account.proxy_host && <div>Proxy: {account.proxy_host}:{account.proxy_port}{account.proxy_username && ` (${account.proxy_username})`}</div>}
-                    {account.is_active && !isConnected(account) && account.session_status !== "connecting" && (
-                      <div className="text-xs text-red-500 dark:text-red-400 mt-1">
-                        This account is not receiving messages. Use Connect Account to log in to it again.
-                      </div>
-                    )}
-                    {accountErrors[account.id] && <div role="alert" className="text-xs text-red-500 dark:text-red-400 mt-1">{accountErrors[account.id]}</div>}
-                    {syncResults[account.id] && (
-                      <div role="status" className={`text-xs mt-1 ${syncResults[account.id].ok ? "text-green-600 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}>
-                        {syncResults[account.id].text}
-                      </div>
-                    )}
-                  </div>
+              {qrStatus === "success" && (
+                <div role="status" className="flex h-[216px] flex-col items-center justify-center gap-3 font-medium text-success">
+                  <CheckCircle2 className="h-10 w-10" />
+                  Connected
                 </div>
-              </div>
-            ))
+              )}
+              {qrStatus === "needs_password" && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setTwoFaSubmitting(true); setError("");
+                    try {
+                      const result = await accountsApi.submitQrPassword(qrAuthToken, twoFaPassword);
+                      if (result.status === "success" && result.account) {
+                        setQrStatus("success");
+                        setAccounts((prev) => upsertAccount(prev, result.account));
+                        setTimeout(() => { setDialogOpen(false); resetDialog(); }, 1000);
+                      } else { setError(result.error || "Invalid password"); }
+                    } catch (err) { setError(err instanceof Error ? err.message : "Failed to submit password"); }
+                    finally { setTwoFaSubmitting(false); }
+                  }}
+                  className="w-full space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor="qr-2fa">Two-step verification password</Label>
+                    <PasswordInput id="qr-2fa" value={twoFaPassword} onChange={(e) => setTwoFaPassword(e.target.value)} required />
+                    <p className="text-xs text-muted-foreground">
+                      This account has two-step verification on. Enter its Telegram password.
+                    </p>
+                  </div>
+                  <Button type="submit" className="w-full" disabled={twoFaSubmitting}>
+                    {twoFaSubmitting ? "Verifying..." : "Submit password"}
+                  </Button>
+                </form>
+              )}
+              {qrStatus === "expired" && (
+                <div className="flex h-[216px] flex-col items-center justify-center gap-4 text-muted-foreground">
+                  QR code expired
+                  <Button onClick={() => { setQrStatus("idle"); startQrAuth(); }}><RefreshCw />New code</Button>
+                </div>
+              )}
+            </div>
           )}
-        </div>
-      </div>
-    </div>
+
+          {activeTab === "phone" && step === "phone" && (
+            <form onSubmit={handleStartAuth} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="tg-phone">Phone number with country code</Label>
+                <Input id="tg-phone" type="tel" autoComplete="tel" placeholder="+1234567890" value={phone}
+                  onChange={(e) => setPhone(e.target.value)} required />
+              </div>
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting ? "Sending..." : "Send code"}
+              </Button>
+            </form>
+          )}
+          {activeTab === "phone" && step === "code" && (
+            <form onSubmit={handleVerifyCode} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="tg-code">Login code</Label>
+                <Input id="tg-code" autoComplete="one-time-code" inputMode="numeric" placeholder="12345" value={code}
+                  onChange={(e) => setCode(e.target.value)} required />
+                <p className="text-xs text-muted-foreground">Telegram sent the code to your Telegram app.</p>
+              </div>
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting ? "Verifying..." : "Verify"}
+              </Button>
+            </form>
+          )}
+          {activeTab === "phone" && step === "password" && (
+            <form onSubmit={handleVerifyPassword} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="tg-2fa">Two-step verification password</Label>
+                <PasswordInput id="tg-2fa" value={twoFaPassword}
+                  onChange={(e) => setTwoFaPassword(e.target.value)} required autoFocus />
+                <p className="text-xs text-muted-foreground">
+                  This account has two-step verification on. Enter its Telegram password.
+                </p>
+              </div>
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting ? "Verifying..." : "Submit password"}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!removing}
+        title={`Disconnect ${removing?.display_name || removing?.phone || "account"}?`}
+        description="This logs Starflow out of the Telegram account. New messages stop arriving here, and you need to log in again to reconnect it."
+        confirmLabel="Disconnect"
+        onConfirm={async () => { if (removing) await handleDisconnect(removing.id); }}
+        onClose={() => setRemoving(null)}
+      />
+
+      {loadError && <Notice onRetry={loadAccounts} className="mb-4">{loadError}</Notice>}
+
+      {loading ? (
+        <Loading />
+      ) : accounts.length === 0 ? (
+        !loadError && (
+          <EmptyState art="empty-accounts" title="Connect your first account" action={connectButton}>
+            Link a Telegram account with a QR code and its chats appear in your inbox.
+          </EmptyState>
+        )
+      ) : (
+        <ul className="space-y-3">
+          {accounts.map((account) => {
+            const name = account.display_name || account.phone;
+            const down = account.is_active && !isConnected(account) && account.session_status !== "connecting";
+            return (
+              <li key={account.id} className="rounded-xl border bg-card p-4 md:p-5">
+                <div className="flex items-start gap-3">
+                  <Avatar name={account.display_name} fallback={account.phone} accountId={account.id} className="h-11 w-11" />
+                  <div className="min-w-0 flex-1">
+                    {editingId === account.id ? (
+                      <form className="flex flex-wrap items-center gap-2"
+                        onSubmit={(e) => { e.preventDefault(); handleRename(account.id); }}>
+                        <Input aria-label="Account name" value={editName} onChange={(e) => setEditName(e.target.value)}
+                          className="h-10 w-full md:w-56" autoFocus
+                          onKeyDown={(e) => { if (e.key === "Escape") setEditingId(null); }} />
+                        <Button type="submit" size="sm">Save</Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(null)}>Cancel</Button>
+                      </form>
+                    ) : (
+                      <h2 className="font-sans text-base font-semibold">
+                        <button type="button" title="Rename"
+                          className="-my-2 flex min-h-11 max-w-full items-center gap-2 rounded-md text-left hover:text-brand"
+                          onClick={() => { setEditingId(account.id); setEditName(name); }}>
+                          <span className="truncate">{name}</span>
+                          <Pencil aria-label="Rename" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        </button>
+                      </h2>
+                    )}
+                    <div className="flex flex-wrap gap-x-3 text-muted-foreground">
+                      <span>{account.phone}</span>
+                      {account.username && <span>@{account.username}</span>}
+                    </div>
+                    {account.proxy_host && (
+                      <div className="break-all text-xs text-muted-foreground">
+                        Proxy {account.proxy_host}:{account.proxy_port}{account.proxy_username && ` (${account.proxy_username})`}
+                      </div>
+                    )}
+                  </div>
+                  <Badge variant={isConnected(account) ? "success" : down ? "destructive" : "secondary"}>{statusLabel(account)}</Badge>
+                </div>
+
+                {down && (
+                  <Notice className="mt-3">This account is not receiving messages. Use Connect account to log in to it again.</Notice>
+                )}
+                {accountErrors[account.id] && <Notice className="mt-3">{accountErrors[account.id]}</Notice>}
+                {syncResults[account.id] && (
+                  <Notice tone={syncResults[account.id].ok ? "success" : "error"} className="mt-3">{syncResults[account.id].text}</Notice>
+                )}
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
+                  <Link href={`/accounts/${account.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                    <LayoutGrid />Open dashboard
+                  </Link>
+                  {account.is_active && (
+                    <>
+                      <Button variant="ghost" size="sm"
+                        disabled={syncingId !== null || !isConnected(account)}
+                        onClick={() => handleSync(account.id)}>
+                        <RefreshCw className={cn(syncingId === account.id && "animate-spin")} />
+                        {syncingId === account.id ? "Syncing..." : "Sync chat history"}
+                      </Button>
+                      <Button variant="danger" size="sm" className="md:ml-auto" onClick={() => setRemoving(account)}>
+                        <Unplug />Disconnect
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </AppShell>
   );
 }

@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { useTheme } from "next-themes";
-import { Moon, Sun } from "lucide-react";
+import { AppShell } from "@/components/shell/AppShell";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Loading, Notice } from "@/components/ui/states";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { getAuthData, clearAuth, billingApi, errorMessage } from "@/lib/api";
-import { starflowWS } from "@/lib/ws";
+import { getAuthData, billingApi, errorMessage } from "@/lib/api";
 import { loadStripe } from "@stripe/stripe-js";
 import {
   Elements,
@@ -20,6 +21,28 @@ import {
 // Stripe throws on an empty key, so only load it when one is configured
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = stripeKey ? loadStripe(stripeKey) : null;
+
+/** Stripe draws its form in its own frame, so it needs the token values themselves. */
+function stripeAppearance(dark: boolean) {
+  const css = getComputedStyle(document.documentElement);
+  const token = (name: string) => `hsl(${css.getPropertyValue(name).trim().split(/\s+/).join(", ")})`;
+  return {
+    theme: dark ? ("night" as const) : ("stripe" as const),
+    variables: {
+      colorPrimary: token("--primary"),
+      colorBackground: token("--card"),
+      colorText: token("--foreground"),
+      colorDanger: token("--destructive"),
+      fontSizeBase: "16px",
+    },
+  };
+}
+
+const STATUS_VARIANT: Record<string, BadgeProps["variant"]> = {
+  active: "success",
+  trialing: "info",
+  past_due: "warning",
+};
 
 const MIN_TOPUP = 10;
 const MAX_TOPUP = 10000;
@@ -77,12 +100,8 @@ function PaymentForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <PaymentElement />
-      {error && <p role="alert" className="text-red-500 dark:text-red-400 text-sm">{error}</p>}
-      <Button
-        type="submit"
-        disabled={!stripe || loading}
-        className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-500/25"
-      >
+      {error && <Notice>{error}</Notice>}
+      <Button type="submit" disabled={!stripe || loading} className="w-full">
         {loading ? "Processing..." : submitLabel}
       </Button>
     </form>
@@ -91,8 +110,7 @@ function PaymentForm({
 
 export default function BillingPage() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const { resolvedTheme } = useTheme();
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,7 +127,6 @@ export default function BillingPage() {
 
   useEffect(() => {
     aliveRef.current = true;
-    setMounted(true);
     return () => { aliveRef.current = false; };
   }, []);
 
@@ -208,17 +225,7 @@ export default function BillingPage() {
     setStatus((prev) => prev ? { ...prev, subscription_status: result.status, cancel_at_period_end: result.cancel_at_period_end } : prev);
   };
 
-  const handleLogout = () => { clearAuth(); starflowWS.disconnect(); router.push("/login"); };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950 relative overflow-hidden">
-        <div className="blob blob-1 w-72 h-72 bg-blue-500 top-20 -left-20" />
-        <div className="blob blob-2 w-96 h-96 bg-indigo-500 -top-10 right-10" />
-        <div className="animate-pulse text-slate-400 dark:text-white/40">Loading billing...</div>
-      </div>
-    );
-  }
+  if (loading) return <AppShell title="Billing"><Loading /></AppShell>;
 
   const isActive = status?.subscription_status === "active";
   const hasPlan = isActive || status?.subscription_status === "trialing";
@@ -229,130 +236,78 @@ export default function BillingPage() {
     ? new Date(status.subscription_current_period_end).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
     : null;
 
+  const appearance = stripeAppearance(resolvedTheme === "dark");
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950 relative overflow-hidden">
-      {/* Animated blobs */}
-      <div className="blob blob-1 w-72 h-72 bg-blue-500 top-20 -left-20" />
-      <div className="blob blob-2 w-96 h-96 bg-indigo-500 -top-10 right-10" />
-      <div className="blob blob-3 w-64 h-64 bg-violet-500 bottom-10 left-1/3" />
-
-      {/* Top bar */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white/70 dark:bg-white/5 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/10 shadow-sm dark:shadow-none sticky top-0 z-50">
-        <div className="flex items-center gap-4">
-          <span className="text-lg font-bold bg-gradient-to-r from-blue-500 to-indigo-500 bg-clip-text text-transparent">Starflow</span>
-          <nav className="flex items-center gap-1">
-            <Link href="/inbox"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">Inbox</Button></Link>
-            <Link href="/accounts"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">Accounts</Button></Link>
-            <Link href="/chatters"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">Chatters</Button></Link>
-            <Link href="/billing"><Button variant="ghost" size="sm" className="text-xs h-8 text-slate-900 dark:text-white bg-black/5 dark:bg-white/10">Billing</Button></Link>
-          </nav>
-        </div>
-        <div className="flex items-center gap-2">
-          {mounted && (
-            <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="p-2 rounded-lg bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/70 dark:border-white/10 transition-all text-slate-700 dark:text-white/70" aria-label="Toggle theme">
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          )}
-          <span className="text-xs text-slate-500 dark:text-white/50">{auth?.name}</span>
-          <span className="text-[10px] bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full uppercase tracking-wider font-medium">{auth?.role}</span>
-          <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60" onClick={handleLogout}>Logout</Button>
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="max-w-3xl mx-auto p-6 space-y-6 relative z-10">
-        <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">Billing</h1>
-
-        {error && (
-          <div role="alert" className="bg-red-100 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3 text-red-600 dark:text-red-400 text-sm">
-            {error}
-          </div>
-        )}
-
-        {(confirming || notice) && (
-          <div role="status" className="bg-white/70 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 rounded-lg p-3 text-slate-600 dark:text-white/70 text-sm">
-            {confirming ? "Confirming payment..." : notice}
-          </div>
-        )}
-
-        {loadError && (
-          <div role="alert" className="bg-red-100 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3 text-red-600 dark:text-red-400 text-sm">
-            {loadError}{" "}
-            <button onClick={loadStatus} className="underline">Try again</button>
-          </div>
-        )}
+    <AppShell title="Billing">
+      <div className="max-w-2xl space-y-6">
+        {error && <Notice>{error}</Notice>}
+        {(confirming || notice) && <Notice tone="info">{confirming ? "Confirming payment..." : notice}</Notice>}
+        {loadError && <Notice onRetry={loadStatus}>{loadError}</Notice>}
 
         {status && (<>
-        {!status.comped && !canPay && (
-          <div role="status" className="bg-white/70 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 rounded-lg p-3 text-slate-600 dark:text-white/70 text-sm">
-            Card payments are not available yet.
-          </div>
-        )}
+        {!status.comped && !canPay && <Notice tone="info">Card payments are not available yet.</Notice>}
 
-        {/* Subscription Card */}
-        <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl p-6 space-y-4 shadow-lg dark:shadow-none">
+        <section className="space-y-4 rounded-xl border bg-card p-4 md:p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Subscription</h2>
+            <h2 className="text-lg font-semibold">Subscription</h2>
             {status.comped ? (
-              <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-green-100 dark:bg-green-500/10 text-green-700 dark:text-green-400">Covered</span>
+              <Badge variant="success">Covered</Badge>
             ) : status.subscription_status && (
-              <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                isActive ? "bg-green-100 dark:bg-green-500/10 text-green-700 dark:text-green-400"
-                  : status.subscription_status === "trialing" ? "bg-blue-100 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400"
-                  : status.subscription_status === "past_due" ? "bg-yellow-100 dark:bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
-                  : "bg-red-100 dark:bg-red-500/10 text-red-700 dark:text-red-400"
-              }`}>
+              <Badge variant={STATUS_VARIANT[status.subscription_status] ?? "destructive"} className="capitalize">
                 {status.subscription_status.replace(/_/g, " ")}
-              </span>
+              </Badge>
             )}
           </div>
 
           {status.comped && (
-            <p className="text-sm text-slate-500 dark:text-white/50">Your plan is covered. There is nothing to pay for the subscription.</p>
+            <p className="text-muted-foreground">Your plan is covered. There is nothing to pay for the subscription.</p>
           )}
 
           {!status.comped && hasPlan && periodEnd && (
-            <p className="text-sm text-slate-500 dark:text-white/50">
-              {status.cancel_at_period_end ? "Plan ends on" : "Next billing date"}: <span className="text-slate-900 dark:text-white">{periodEnd}</span>
+            <p className="text-muted-foreground">
+              {status.cancel_at_period_end ? "Plan ends on" : "Next billing date"}: <span className="text-foreground">{periodEnd}</span>
             </p>
           )}
 
-          {!status.comped && <div className="space-y-2 text-sm">
-            <div className="flex justify-between text-slate-500 dark:text-white/50">
-              <span>Base plan (1 account included)</span>
-              <span className="text-slate-900 dark:text-white">${status?.base_price?.toFixed(2)}/mo</span>
-            </div>
-            {(status?.extra_accounts ?? 0) > 0 && (
-              <div className="flex justify-between text-slate-500 dark:text-white/50">
-                <span>{status!.extra_accounts} extra account{status!.extra_accounts > 1 ? "s" : ""} × ${status?.extra_account_price?.toFixed(2)}</span>
-                <span className="text-slate-900 dark:text-white">${((status?.extra_accounts ?? 0) * (status?.extra_account_price ?? 0)).toFixed(2)}/mo</span>
+          {!status.comped && (
+            <dl className="space-y-2">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Base plan (1 account included)</dt>
+                <dd>${status.base_price?.toFixed(2)}/mo</dd>
               </div>
-            )}
-            <div className="flex justify-between font-medium border-t border-slate-200/50 dark:border-white/[0.06] pt-2">
-              <span className="text-slate-900 dark:text-white">Total</span>
-              <span className="text-slate-900 dark:text-white">${status?.monthly_cost?.toFixed(2)}/mo</span>
-            </div>
-          </div>}
+              {(status.extra_accounts ?? 0) > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    {status.extra_accounts} extra account{status.extra_accounts > 1 ? "s" : ""} at ${status.extra_account_price?.toFixed(2)}
+                  </dt>
+                  <dd>${((status.extra_accounts ?? 0) * (status.extra_account_price ?? 0)).toFixed(2)}/mo</dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 border-t pt-2 font-semibold">
+                <dt>Total</dt>
+                <dd>${status.monthly_cost?.toFixed(2)}/mo</dd>
+              </div>
+            </dl>
+          )}
 
           {!status.comped && canPay && !hasPlan && !needsPayment && !subClientSecret && !confirming && (
-            <Button className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-500/25"
-              onClick={handleActivate} disabled={actionLoading}>
-              {actionLoading ? "Setting up..." : `Activate Plan, $${status.monthly_cost.toFixed(2)}/mo`}
+            <Button onClick={handleActivate} disabled={actionLoading} className="max-md:w-full">
+              {actionLoading ? "Setting up..." : `Activate plan, $${status.monthly_cost.toFixed(2)}/mo`}
             </Button>
           )}
 
           {needsPayment && !status.comped && (
-            <p className="text-sm text-red-500 dark:text-red-400">The last payment did not go through. Update your card under Manage billing.</p>
+            <Notice>The last payment did not go through. Update your card under Manage billing.</Notice>
           )}
 
           {!status.comped && status.billing_available && (status.has_billing_account || hasPlan) && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {status.has_billing_account && (
-                <Button variant="outline" size="sm" onClick={handlePortal} disabled={actionLoading}>Manage billing</Button>
+                <Button variant="secondary" size="sm" onClick={handlePortal} disabled={actionLoading}>Manage billing</Button>
               )}
               {hasPlan && !status.cancel_at_period_end && (
-                <Button variant="ghost" size="sm" className="text-red-500 dark:text-red-400" onClick={() => setConfirmCancel(true)}>Cancel plan</Button>
+                <Button variant="danger" size="sm" onClick={() => setConfirmCancel(true)}>Cancel plan</Button>
               )}
             </div>
           )}
@@ -366,89 +321,70 @@ export default function BillingPage() {
           />
 
           {subClientSecret && (
-            <Elements stripe={stripePromise} options={{
-              clientSecret: subClientSecret,
-              appearance: {
-                theme: theme === "dark" ? "night" : "stripe",
-                variables: { colorPrimary: "#2563eb", colorBackground: theme === "dark" ? "#111118" : "#ffffff", colorText: theme === "dark" ? "#ffffff" : "#1e293b" },
-              },
-            }}>
-              <PaymentForm submitLabel="Confirm Payment" onSuccess={() => { setSubClientSecret(null); waitForPayment((s) => s.subscription_status === "active"); }} />
+            <Elements stripe={stripePromise} options={{ clientSecret: subClientSecret, appearance }}>
+              <PaymentForm submitLabel="Confirm payment" onSuccess={() => { setSubClientSecret(null); waitForPayment((s) => s.subscription_status === "active"); }} />
             </Elements>
           )}
-        </div>
+        </section>
 
-        {/* Credit Balance Card */}
-        <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl p-6 space-y-4 shadow-lg dark:shadow-none">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Credit Balance</h2>
-            <span className="text-2xl font-bold text-slate-900 dark:text-white">${(status?.credit_balance ?? 0).toFixed(2)}</span>
+        <section className="space-y-4 rounded-xl border bg-card p-4 md:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Credit balance</h2>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums">${(status.credit_balance ?? 0).toFixed(2)}</p>
           </div>
-          <p className="text-sm text-slate-500 dark:text-white/50">
-            Credits are used for the 5% commission on paid media sales. A small fee is deducted from your balance each time a fan is charged.
+          <p className="text-muted-foreground">
+            Credits pay the 5% commission on paid media. A small fee comes off your balance each time a fan is charged.
           </p>
 
           {!topupClientSecret ? (
-            <div className="space-y-3">
-              <div className="flex gap-2">
+            <>
+              <div className="flex flex-wrap items-center gap-2">
                 {[20, 50, 100].map((amt) => (
-                  <Button key={amt} variant={topupValue === amt ? "default" : "outline"} size="sm"
-                    className={topupValue === amt
-                      ? "bg-gradient-to-r from-blue-600 to-indigo-600"
-                      : "border-slate-200/70 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-slate-700 dark:text-white/70"
-                    }
+                  <Button key={amt} variant={topupValue === amt ? "secondary" : "outline"} aria-pressed={topupValue === amt}
                     onClick={() => setTopupAmount(String(amt))}>
                     ${amt}
                   </Button>
                 ))}
-                <div className="flex items-center gap-1">
-                  <span className="text-slate-400 dark:text-white/40 text-sm">$</span>
-                  <input type="text" inputMode="decimal" aria-label="Top-up amount in dollars" value={topupAmount}
-                    onChange={(e) => setTopupAmount(e.target.value)}
-                    className="w-20 bg-white/50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 rounded px-2 py-1 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500" />
+                <div className="relative">
+                  <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <Input type="text" inputMode="decimal" aria-label="Top-up amount in dollars" value={topupAmount}
+                    onChange={(e) => setTopupAmount(e.target.value)} className="w-28 pl-7" />
                 </div>
               </div>
-              <Button className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-500/25"
+              <Button variant={hasPlan || status.comped ? "default" : "secondary"} className="max-md:w-full"
                 onClick={handleTopup} disabled={actionLoading || !canPay || confirming}>
-                {actionLoading ? "Setting up..." : topupValue > 0 ? `Top Up $${topupValue.toFixed(2)}` : "Top Up"}
+                {actionLoading ? "Setting up..." : topupValue > 0 ? `Top up $${topupValue.toFixed(2)}` : "Top up"}
               </Button>
-            </div>
+            </>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-sm text-slate-500 dark:text-white/50 mb-2">
-                <span>Topping up:</span>
-                <span className="text-slate-900 dark:text-white font-medium">${topupValue.toFixed(2)}</span>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Topping up</span>
+                <span className="font-medium">${topupValue.toFixed(2)}</span>
               </div>
-              <Elements stripe={stripePromise} options={{
-                clientSecret: topupClientSecret,
-                appearance: {
-                  theme: theme === "dark" ? "night" : "stripe",
-                  variables: { colorPrimary: "#2563eb", colorBackground: theme === "dark" ? "#111118" : "#ffffff", colorText: theme === "dark" ? "#ffffff" : "#1e293b" },
-                },
-              }}>
-                <PaymentForm submitLabel="Top Up Credits" onSuccess={() => {
+              <Elements stripe={stripePromise} options={{ clientSecret: topupClientSecret, appearance }}>
+                <PaymentForm submitLabel="Top up credits" onSuccess={() => {
                   const before = status.credit_balance;
                   setTopupClientSecret(null);
                   waitForPayment((s) => s.credit_balance > before);
                 }} />
               </Elements>
-              <Button variant="ghost" size="sm" className="text-slate-400 dark:text-white/40 text-xs" onClick={() => setTopupClientSecret(null)}>Cancel</Button>
+              <Button variant="ghost" size="sm" onClick={() => setTopupClientSecret(null)}>Cancel</Button>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Info */}
-        <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl p-6 shadow-lg dark:shadow-none">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-3">How Billing Works</h2>
-          <ul className="space-y-2 text-sm text-slate-500 dark:text-white/50">
-            <li><span className="text-slate-900 dark:text-white font-medium">${status.base_price.toFixed(2)}/mo</span>: Base subscription includes 1 Telegram account</li>
-            <li><span className="text-slate-900 dark:text-white font-medium">${status.extra_account_price.toFixed(2)}/mo</span>: Each additional Telegram account</li>
-            <li><span className="text-slate-900 dark:text-white font-medium">5% commission</span>: Deducted from credit balance on each paid media sale (Stars valued at ~$0.013 each)</li>
-            <li>Credits are prepaid, so top up your balance before sending paid media</li>
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">How billing works</h2>
+          <ul className="space-y-2 text-muted-foreground">
+            <li><span className="font-medium text-foreground">${status.base_price.toFixed(2)}/mo</span> covers the plan and 1 Telegram account.</li>
+            <li><span className="font-medium text-foreground">${status.extra_account_price.toFixed(2)}/mo</span> for each extra Telegram account.</li>
+            <li><span className="font-medium text-foreground">5% commission</span> comes off your credit balance on each paid media sale (Stars valued at about $0.013 each).</li>
+            <li>Credits are prepaid, so top up your balance before sending paid media.</li>
           </ul>
-        </div>
+        </section>
         </>)}
       </div>
-    </div>
+    </AppShell>
   );
 }

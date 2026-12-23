@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
+import { AdminLoadError, AdminLoading } from "@/components/admin/LoadState";
+import { errorMessage } from "@/lib/api";
 
 interface Sale {
   id: number;
@@ -16,9 +18,22 @@ interface Sale {
 export default function SalesPage() {
   const [sales, setSales] = useState<Sale[]>([]);
 
-  useEffect(() => {
-    adminApi.getSales({ limit: 100 }).then(setSales).catch(console.error);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setSales(await adminApi.getSales({ limit: 100 }));
+    } catch (err) {
+      setError(errorMessage(err, "Could not load sales"));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const totalUsd = sales.reduce((s, x) => s + x.usd_value, 0);
   const totalCommission = sales.reduce((s, x) => s + x.commission_amount, 0);
@@ -27,6 +42,9 @@ export default function SalesPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-white">Sales</h1>
+
+      {error && <AdminLoadError message={error} onRetry={load} />}
+      {loading && <AdminLoading />}
 
       <div className="bg-[#111118] border border-white/10 rounded-xl overflow-hidden">
         <table className="w-full">
@@ -51,7 +69,7 @@ export default function SalesPage() {
                 </td>
               </tr>
             ))}
-            {sales.length === 0 && (
+            {!loading && !error && sales.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-5 py-8 text-center text-white/30 text-sm">
                   No sales yet

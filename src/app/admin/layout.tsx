@@ -15,17 +15,14 @@ const navItems = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [ready, setReady] = useState(false);
+  const [checkedPath, setCheckedPath] = useState<string | null>(null);
 
   useEffect(() => {
-    if (pathname === "/admin/login") {
-      setReady(true);
-      return;
-    }
+    if (pathname === "/admin/login") return;
     if (!hasAdminToken()) {
       router.replace("/admin/login");
     } else {
-      setReady(true);
+      setCheckedPath(pathname);
     }
   }, [pathname, router]);
 
@@ -33,7 +30,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return <>{children}</>;
   }
 
-  if (!ready) {
+  if (checkedPath !== pathname) {
     return (
       <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
         <div className="text-white/50">Loading...</div>

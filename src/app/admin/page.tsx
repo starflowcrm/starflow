@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
+import { AdminLoadError, AdminLoading } from "@/components/admin/LoadState";
+import { errorMessage } from "@/lib/api";
 import Link from "next/link";
 
 interface Stats {
@@ -18,6 +20,7 @@ interface AgencySummary {
   name: string;
   email: string;
   subscription_status: string | null;
+  comped?: boolean;
   account_count: number;
   credit_balance: number;
   created_at: string | null;
@@ -27,10 +30,24 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [agencies, setAgencies] = useState<AgencySummary[]>([]);
 
-  useEffect(() => {
-    adminApi.getStats().then(setStats).catch(console.error);
-    adminApi.getAgencies().then((data) => setAgencies(data.slice(0, 10))).catch(console.error);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [statsData, agencyData] = await Promise.all([adminApi.getStats(), adminApi.getAgencies()]);
+      setStats(statsData);
+      setAgencies(agencyData.slice(0, 10));
+    } catch (err) {
+      setError(errorMessage(err, "Could not load the dashboard"));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const statCards = stats
     ? [
@@ -44,6 +61,8 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-white">Dashboard</h1>
+      {error && <AdminLoadError message={error} onRetry={load} />}
+      {loading && <AdminLoading />}
 
       {/* Stats */}
       <div className="grid grid-cols-4 gap-4">
@@ -91,10 +110,10 @@ export default function AdminDashboard() {
                 key={a.id}
                 className="border-b border-white/5 hover:bg-white/[0.02]"
               >
-                <td className="px-5 py-3 text-white text-sm">{a.name}</td>
+                <td className="px-5 py-3 text-white text-sm"><Link href={`/admin/agencies/${a.id}`} className="hover:underline">{a.name}</Link></td>
                 <td className="px-5 py-3 text-white/60 text-sm">{a.email}</td>
                 <td className="px-5 py-3">
-                  <StatusBadge status={a.subscription_status} />
+                  <StatusBadge status={a.comped ? "comped" : a.subscription_status} />
                 </td>
                 <td className="px-5 py-3 text-white/60 text-sm">{a.account_count}</td>
                 <td className="px-5 py-3 text-white/60 text-sm text-right">
@@ -105,7 +124,7 @@ export default function AdminDashboard() {
                 </td>
               </tr>
             ))}
-            {agencies.length === 0 && (
+            {!loading && !error && agencies.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-5 py-8 text-center text-white/30 text-sm">
                   No agencies yet

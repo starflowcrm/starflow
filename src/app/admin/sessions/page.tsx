@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
+import { AdminLoadError, AdminLoading } from "@/components/admin/LoadState";
+import { errorMessage } from "@/lib/api";
 
 interface Session {
   account_id: number;
@@ -9,19 +11,28 @@ interface Session {
   phone: string | null;
   display_name: string | null;
   is_connected: boolean;
+  session_status?: string | null;
 }
 
 export default function SessionsPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    adminApi
-      .getSessions()
-      .then(setSessions)
-      .catch(console.error)
-      .finally(() => setLoading(false));
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setSessions(await adminApi.getSessions());
+    } catch (err) {
+      setError(errorMessage(err, "Could not load sessions"));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const connected = sessions.filter((s) => s.is_connected).length;
 
@@ -33,6 +44,9 @@ export default function SessionsPage() {
           {connected} / {sessions.length} connected
         </div>
       </div>
+
+      {error && <AdminLoadError message={error} onRetry={load} />}
+      {loading && <AdminLoading />}
 
       <div className="bg-[#111118] border border-white/10 rounded-xl overflow-hidden">
         <table className="w-full">
@@ -60,12 +74,12 @@ export default function SessionsPage() {
                         : "bg-red-500/20 text-red-400"
                     }`}
                   >
-                    {s.is_connected ? "Connected" : "Disconnected"}
+                    {s.is_connected ? "Connected" : s.session_status && s.session_status !== "connected" ? s.session_status : "Disconnected"}
                   </span>
                 </td>
               </tr>
             ))}
-            {!loading && sessions.length === 0 && (
+            {!loading && !error && sessions.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-5 py-8 text-center text-white/30 text-sm">
                   No active Telegram sessions

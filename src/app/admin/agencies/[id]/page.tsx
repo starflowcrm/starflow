@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { adminApi } from "@/lib/adminApi";
+import { AdminLoadError } from "@/components/admin/LoadState";
+import { useDialogFocus } from "@/components/ui/use-dialog-focus";
+import { errorMessage, openImpersonation } from "@/lib/api";
 
 interface AgencyDetail {
   id: number;
   name: string;
   email: string;
   subscription_status: string | null;
+  comped?: boolean;
   subscription_current_period_end: string | null;
   credit_balance: number;
   stripe_customer_id: string | null;
@@ -39,9 +43,15 @@ export default function AgencyDetailPage() {
   const [showStatus, setShowStatus] = useState(false);
   const [newStatus, setNewStatus] = useState("active");
 
-  useEffect(() => {
-    adminApi.getAgency(agencyId).then(setAgency).catch(console.error);
+  const [loadError, setLoadError] = useState("");
+
+  const load = useCallback(() => {
+    setLoadError("");
+    adminApi.getAgency(agencyId).then(setAgency)
+      .catch((err) => setLoadError(errorMessage(err, "Could not load this agency")));
   }, [agencyId]);
+
+  useEffect(() => { load(); }, [load]);
 
   const handleAdjustCredits = async () => {
     const amount = parseFloat(creditAmount);
@@ -70,16 +80,16 @@ export default function AgencyDetailPage() {
   const handleImpersonate = async () => {
     try {
       const res = await adminApi.impersonate(agencyId);
-      localStorage.setItem("starflow_token", res.token);
-      localStorage.setItem(
-        "starflow_auth",
-        JSON.stringify({ token: res.token, role: "agency", name: res.agency_name, agency_id: agencyId, user_id: agencyId })
-      );
-      window.open("/inbox", "_blank");
+      const opened = openImpersonation({
+        token: res.token, role: "agency", name: res.agency_name, agency_id: agencyId, user_id: agencyId,
+      });
+      if (!opened) alert("The browser blocked the new tab. Allow pop-ups for this site and try again.");
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed");
     }
   };
+
+  if (loadError) return <AdminLoadError message={loadError} onRetry={load} />;
 
   if (!agency) {
     return <div className="text-white/50">Loading...</div>;
@@ -102,7 +112,7 @@ export default function AgencyDetailPage() {
           </button>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold text-white">{agency.name}</h1>
-            <StatusBadge status={agency.subscription_status} />
+            <StatusBadge status={agency.comped ? "comped" : agency.subscription_status} />
           </div>
           <p className="text-white/40 text-sm mt-1">{agency.email}</p>
         </div>
@@ -150,8 +160,9 @@ export default function AgencyDetailPage() {
         <Modal onClose={() => setShowCredits(false)} title="Adjust Credits">
           <div className="space-y-4">
             <div>
-              <label className="text-white/50 text-xs block mb-1">Amount (positive to add, negative to deduct)</label>
+              <label htmlFor="credit-amount" className="text-white/50 text-xs block mb-1">Amount (positive to add, negative to deduct)</label>
               <input
+                id="credit-amount"
                 type="number"
                 step="0.01"
                 value={creditAmount}
@@ -161,8 +172,9 @@ export default function AgencyDetailPage() {
               />
             </div>
             <div>
-              <label className="text-white/50 text-xs block mb-1">Note</label>
+              <label htmlFor="credit-note" className="text-white/50 text-xs block mb-1">Note</label>
               <input
+                id="credit-note"
                 type="text"
                 value={creditNote}
                 onChange={(e) => setCreditNote(e.target.value)}
@@ -186,6 +198,7 @@ export default function AgencyDetailPage() {
         <Modal onClose={() => setShowStatus(false)} title="Set Subscription Status">
           <div className="space-y-4">
             <select
+              aria-label="Subscription status"
               value={newStatus}
               onChange={(e) => setNewStatus(e.target.value)}
               className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500/50"
@@ -367,9 +380,15 @@ function StatusBadge({ status }: { status: string | null }) {
 }
 
 function Modal({ onClose, title, children }: { onClose: () => void; title: string; children: React.ReactNode }) {
+  const panelRef = useDialogFocus(true, onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
         className="bg-[#111118] border border-white/10 rounded-xl p-6 w-full max-w-sm"
         onClick={(e) => e.stopPropagation()}
       >

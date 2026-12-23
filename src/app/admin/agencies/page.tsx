@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { adminApi } from "@/lib/adminApi";
+import { AdminLoadError, AdminLoading } from "@/components/admin/LoadState";
+import { errorMessage } from "@/lib/api";
 
 interface Agency {
   id: number;
   name: string;
   email: string;
   subscription_status: string | null;
+  comped?: boolean;
   account_count: number;
   team_member_count: number;
   credit_balance: number;
@@ -22,9 +26,22 @@ export default function AgenciesPage() {
   const [agencies, setAgencies] = useState<Agency[]>([]);
   const [search, setSearch] = useState("");
 
-  useEffect(() => {
-    adminApi.getAgencies().then(setAgencies).catch(console.error);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setAgencies(await adminApi.getAgencies());
+    } catch (err) {
+      setError(errorMessage(err, "Could not load agencies"));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const filtered = agencies.filter(
     (a) =>
@@ -38,12 +55,16 @@ export default function AgenciesPage() {
         <h1 className="text-2xl font-bold text-white">Agencies</h1>
         <input
           type="text"
+          aria-label="Search agencies"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name or email..."
           className="bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-blue-500/50 w-72"
         />
       </div>
+
+      {error && <AdminLoadError message={error} onRetry={load} />}
+      {loading && <AdminLoading />}
 
       <div className="bg-[#111118] border border-white/10 rounded-xl overflow-hidden">
         <table className="w-full">
@@ -62,17 +83,19 @@ export default function AgenciesPage() {
           <tbody>
             {filtered.map((a) => {
               const extra = Math.max(0, a.account_count - 1);
-              const mrrContrib = a.subscription_status === "active" ? 29.99 + extra * 4.99 : 0;
+              const mrrContrib = a.subscription_status === "active" && !a.comped ? 29.99 + extra * 4.99 : 0;
               return (
                 <tr
                   key={a.id}
                   onClick={() => router.push(`/admin/agencies/${a.id}`)}
                   className="border-b border-white/5 hover:bg-white/[0.02] cursor-pointer"
                 >
-                  <td className="px-5 py-3 text-white text-sm font-medium">{a.name}</td>
+                  <td className="px-5 py-3 text-white text-sm font-medium">
+                    <Link href={`/admin/agencies/${a.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{a.name}</Link>
+                  </td>
                   <td className="px-5 py-3 text-white/60 text-sm">{a.email}</td>
                   <td className="px-5 py-3">
-                    <StatusBadge status={a.subscription_status} />
+                    <StatusBadge status={a.comped ? "comped" : a.subscription_status} />
                   </td>
                   <td className="px-5 py-3 text-white/60 text-sm text-center">{a.account_count}</td>
                   <td className="px-5 py-3 text-white/60 text-sm text-center">{a.team_member_count}</td>
@@ -88,7 +111,7 @@ export default function AgenciesPage() {
                 </tr>
               );
             })}
-            {filtered.length === 0 && (
+            {!loading && !error && filtered.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-5 py-8 text-center text-white/30 text-sm">
                   {search ? "No agencies match your search" : "No agencies yet"}

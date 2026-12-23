@@ -16,6 +16,12 @@ interface VaultItem {
   media_type: "photo" | "video";
   file_id: string;
   default_star_price: number;
+  folder_id?: number | null;
+}
+
+interface VaultFolder {
+  id: number;
+  name: string;
 }
 
 interface SendLockedModalProps {
@@ -48,6 +54,13 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
   const [vaultLoaded, setVaultLoaded] = useState(false);
   const [vaultError, setVaultError] = useState("");
   const [selectedVaultItem, setSelectedVaultItem] = useState<VaultItem | null>(null);
+  const [vaultFolders, setVaultFolders] = useState<VaultFolder[]>([]);
+  const [vaultFolder, setVaultFolder] = useState<number | null>(null);
+  const [vaultQuery, setVaultQuery] = useState("");
+  const shownItems = vaultItems.filter((item) =>
+    (vaultFolder === null || item.folder_id === vaultFolder) &&
+    (!vaultQuery.trim() || item.name.toLowerCase().includes(vaultQuery.trim().toLowerCase()))
+  );
 
   const mediaType: "photo" | "video" | null = file
     ? file.type.startsWith("video/") ? "video" : "photo"
@@ -65,6 +78,7 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
     vaultApi.list(conversationAccountId)
       .then((data) => {
         setVaultItems(data.items ?? []);
+        setVaultFolders(data.folders ?? []);
         setVaultLoaded(true);
       })
       .catch((err) => setVaultError(errorMessage(err, "Could not load the vault")))
@@ -157,8 +171,21 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
                   The vault is empty. {getAuthData()?.role !== "agency" ? "Ask your agency to add items" : conversationAccountId ? <a href={`/accounts/${conversationAccountId}/vault`} className="font-medium text-brand underline underline-offset-2">Upload items</a> : "Upload items"}{getAuthData()?.role === "agency" && " first"}.
                 </p>
               ) : (
+                <>
+                <Input type="search" aria-label="Search the vault" placeholder="Search by name" value={vaultQuery} onChange={e => setVaultQuery(e.target.value)} />
+                {vaultFolders.length > 0 && (
+                  <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain py-1" role="group" aria-label="Folders">
+                    {[{ id: null as number | null, name: "All" }, ...vaultFolders].map(folder => (
+                      <button key={folder.id ?? "all"} type="button" aria-pressed={vaultFolder === folder.id} onClick={() => setVaultFolder(folder.id)}
+                        className={cn("h-9 shrink-0 rounded-full border px-3 text-sm transition-colors", vaultFolder === folder.id ? "border-info bg-info/15 font-medium text-info" : "text-muted-foreground hover:bg-accent/60")}>
+                        {folder.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain rounded-lg border p-1">
-                  {vaultItems.map(item => {
+                  {shownItems.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Nothing matches.</p>}
+                  {shownItems.map(item => {
                     const Icon = item.media_type === "video" ? Film : ImageIcon;
                     const selected = selectedVaultItem?.id === item.id;
                     return (
@@ -172,6 +199,7 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
                     );
                   })}
                 </div>
+                </>
               )}
             </div>
           )}

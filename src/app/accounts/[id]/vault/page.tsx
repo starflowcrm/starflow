@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { ArrowDown, ArrowUp, Film, Folder, FolderPlus, GripVertical, Image as ImageIcon, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Folder, FolderPlus, GripVertical, Pencil, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
+import { useVaultThumb, VaultThumbImage } from "@/components/VaultThumb";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState, Loading, Notice } from "@/components/ui/states";
-import { getAuthData, clearAuth, errorMessage } from "@/lib/api";
+import { getAuthData, clearAuth, errorMessage, vaultApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface VaultItem {
@@ -49,6 +50,41 @@ function authFetch(path: string, opts: RequestInit = {}) {
 async function failure(res: Response, fallback: string): Promise<Error> {
   const body = await res.json().catch(() => ({}));
   return new Error(typeof body.detail === "string" ? body.detail : fallback);
+}
+
+/** One file to the vault, reporting how much has been sent. */
+function uploadWithProgress(form: FormData, onProgress: (fraction: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/vault/`);
+    const token = getAuthData()?.token;
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onerror = () => reject(new Error("Connection lost during the upload"));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let detail = "";
+      try { detail = JSON.parse(xhr.responseText).detail; } catch { /* not JSON */ }
+      reject(new Error(typeof detail === "string" && detail ? detail : "Upload failed"));
+    };
+    xhr.send(form);
+  });
+}
+
+function ItemThumb({ item, onOpen }: { item: VaultItem; onOpen: (url: string) => void }) {
+  const { ref, url } = useVaultThumb<HTMLButtonElement>(item.id);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      disabled={!url}
+      onClick={() => url && onOpen(url)}
+      aria-label={url ? `Preview ${item.name}` : `${item.media_type}, no preview yet`}
+      className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
+    >
+      <VaultThumbImage url={url} mediaType={item.media_type} />
+    </button>
+  );
 }
 
 function sortFolders(folders: VaultFolder[]) {
@@ -158,8 +194,10 @@ function FolderRow({
   onDragEnd,
   onDragOver,
   onDrop,
+  readOnly,
 }: {
   folder: VaultFolder;
+  readOnly?: boolean;
   depth: number;
   activeFolderId: number | null;
   draggingFolderId: number | null;
@@ -200,7 +238,7 @@ function FolderRow({
       >
         {isPreviewBefore && <div className="pointer-events-none absolute -top-[3px] left-0 right-0 h-[3px] rounded-full bg-primary" />}
         {isPreviewAfter && <div className="pointer-events-none absolute -bottom-[3px] left-0 right-0 h-[3px] rounded-full bg-primary" />}
-        <button
+        {!readOnly && <button
           type="button"
           draggable
           onDragStart={(e) => onDragStart(folder.id, e)}
@@ -210,7 +248,7 @@ function FolderRow({
           aria-label={`Drag to reorder ${folder.name}`}
         >
           <GripVertical className="h-4 w-4 shrink-0 opacity-60" />
-        </button>
+        </button>}
         <button
           type="button"
           aria-pressed={activeFolderId === folder.id}
@@ -220,7 +258,7 @@ function FolderRow({
           <Folder className="h-4 w-4 shrink-0" />
           <span className="truncate">{folder.name}</span>
         </button>
-        <div className="flex items-center">
+        {!readOnly && <div className="flex items-center">
           {([
             { label: `Move ${folder.name} up`, icon: ArrowUp, run: () => onMove(folder.id, "up") },
             { label: `Move ${folder.name} down`, icon: ArrowDown, run: () => onMove(folder.id, "down") },
@@ -236,7 +274,7 @@ function FolderRow({
               <Icon className="h-3.5 w-3.5" />
             </button>
           ))}
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -256,8 +294,10 @@ function FolderTreeView({
   onDragEnd,
   onDragOver,
   onDrop,
+  readOnly,
 }: {
   folders: VaultFolder[];
+  readOnly?: boolean;
   parentId: number | null;
   depth: number;
   activeFolderId: number | null;
@@ -291,6 +331,7 @@ function FolderTreeView({
             onDragEnd={onDragEnd}
             onDragOver={onDragOver}
             onDrop={onDrop}
+            readOnly={readOnly}
           />
           <FolderTreeView
             folders={folders}
@@ -306,6 +347,7 @@ function FolderTreeView({
             onDragEnd={onDragEnd}
             onDragOver={onDragOver}
             onDrop={onDrop}
+            readOnly={readOnly}
           />
         </div>
       ))}
@@ -323,6 +365,14 @@ export default function AccountVaultPage() {
   const [removing, setRemoving] = useState<{ kind: "folder" | "item"; id: number; name: string } | null>(null);
   const dragFrame = useRef<number | null>(null);
   const [mounted, setMounted] = useState(false);
+  // Chatters can look through the vault of an account they work on, nothing more
+  const [canEdit, setCanEdit] = useState(false);
+  const [progress, setProgress] = useState<{ at: number; of: number; name: string; fraction: number } | null>(null);
+  const [fileCount, setFileCount] = useState(0);
+  const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<VaultItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPrice, setEditPrice] = useState("");
   const [items, setItems] = useState<VaultItem[]>([]);
   const [folders, setFolders] = useState<VaultFolder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -341,7 +391,7 @@ export default function AccountVaultPage() {
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
-    if (auth.role !== "agency") { router.replace("/inbox"); return; }
+    setCanEdit(auth.role === "agency");
     setMounted(true);
   }, [router]);
 
@@ -478,30 +528,57 @@ export default function AccountVaultPage() {
 
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
-    const file = fileRef.current?.files?.[0];
-    if (!file) return;
-
-    const mediaType = file.type.startsWith("video") ? "video" : "photo";
-    const form = new FormData();
-    form.append("file", file);
-    form.append("name", name || file.name);
-    form.append("default_star_price", price || "100");
-    form.append("media_type", mediaType);
-    form.append("account_id", String(accountId));
-    if (selectedFolderId) form.append("folder_id", selectedFolderId);
+    const files = Array.from(fileRef.current?.files ?? []);
+    if (!files.length) return;
 
     setSaving(true);
     setError("");
+    let done = 0;
     try {
-      const res = await authFetch("/vault/", { method: "POST", body: form });
-      if (!res.ok) throw await failure(res, "Upload failed");
+      // One at a time: each file is stored through the Telegram account
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("name", (files.length === 1 && name) || file.name);
+        form.append("default_star_price", price || "100");
+        form.append("media_type", file.type.startsWith("video") ? "video" : "photo");
+        form.append("account_id", String(accountId));
+        if (selectedFolderId) form.append("folder_id", selectedFolderId);
+        setProgress({ at: done + 1, of: files.length, name: file.name, fraction: 0 });
+        await uploadWithProgress(form, (fraction) =>
+          setProgress({ at: done + 1, of: files.length, name: file.name, fraction }));
+        done += 1;
+      }
       setName("");
       setPrice("100");
       setSelectedFolderId("");
       setUploadOpen(false);
+    } catch (err) {
+      const reason = errorMessage(err, "Upload failed");
+      setError(files.length > 1 ? `${done} of ${files.length} uploaded. ${files[done].name}: ${reason}` : reason);
+    } finally {
+      setProgress(null);
+      setSaving(false);
+      setFileCount(0);
+      if (fileRef.current) fileRef.current.value = "";
+      if (done > 0) await loadVault();
+    }
+  }
+
+  async function handleEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    const stars = Number(editPrice);
+    if (!editName.trim()) { setError("Give it a name"); return; }
+    if (!Number.isInteger(stars) || stars < 1 || stars > 10000) { setError("The price is a whole number from 1 to 10000 Stars"); return; }
+    setSaving(true);
+    setError("");
+    try {
+      await vaultApi.update(editing.id, { name: editName.trim(), default_star_price: stars });
+      setEditing(null);
       await loadVault();
     } catch (err) {
-      setError(errorMessage(err, "Upload failed"));
+      setError(errorMessage(err, "Could not save the change"));
     } finally {
       setSaving(false);
     }
@@ -585,7 +662,7 @@ export default function AccountVaultPage() {
     }
   }
 
-  const uploadButton = <Button onClick={() => { setError(""); setUploadOpen(true); }}><Upload />Upload</Button>;
+  const uploadButton = canEdit ? <Button onClick={() => { setError(""); setUploadOpen(true); }}><Upload />Upload</Button> : undefined;
   const folderSelect = (
     <>
       {folderOptions.map((folder) => (
@@ -593,20 +670,20 @@ export default function AccountVaultPage() {
       ))}
     </>
   );
-  const pageError = error && !uploadOpen && !folderOpen;
+  const pageError = error && !uploadOpen && !folderOpen && !editing;
 
   return (
     <AppShell
       title="Vault"
       description="Photos and videos you can send from the inbox."
-      back={{ href: `/accounts/${accountId}`, label: "Account" }}
+      back={canEdit ? { href: `/accounts/${accountId}`, label: "Account" } : { href: "/inbox", label: "Inbox" }}
       actions={uploadButton}
     >
       <div className="grid items-start gap-6 lg:grid-cols-[18rem_1fr]">
         <section aria-labelledby="folders-title" className="rounded-xl border bg-card p-3">
           <div className="mb-1 flex items-center justify-between pl-2">
             <h2 id="folders-title" className="font-sans text-sm font-semibold">Folders</h2>
-            <Button variant="ghost" size="sm" onClick={() => { setError(""); setFolderOpen(true); }}><FolderPlus />New folder</Button>
+            {canEdit && <Button variant="ghost" size="sm" onClick={() => { setError(""); setFolderOpen(true); }}><FolderPlus />New folder</Button>}
           </div>
           <button
             type="button"
@@ -638,8 +715,9 @@ export default function AccountVaultPage() {
             onDragEnd={handleDragEnd}
             onDragOver={handleDragOver}
             onDrop={handleDrop}
+            readOnly={!canEdit}
           />
-          {folders.length > 0 && (
+          {canEdit && folders.length > 0 && (
             <p className="px-2 pb-1 pt-3 text-xs text-muted-foreground max-md:hidden">
               Drag folders to reorder or nest them. Drop one on All items to move it back to the top level.
             </p>
@@ -660,25 +738,22 @@ export default function AccountVaultPage() {
           ) : items.length === 0 ? (
             <div className="rounded-xl border bg-card">
               <EmptyState art="empty-vault" title={activeFolderFilter ? "This folder is empty" : "Your vault is empty"} action={uploadButton}>
-                Upload a photo or video once, then send it to any fan with a Star price.
+                {canEdit ? "Upload a photo or video once, then send it to any fan with a Star price." : "Nothing has been added here yet."}
               </EmptyState>
             </div>
           ) : (
             <ul className="divide-y rounded-xl border bg-card">
               {items.map((item) => {
-                const Icon = item.media_type === "video" ? Film : ImageIcon;
                 return (
                   <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 md:flex-nowrap md:px-4">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      <Icon className="h-5 w-5" />
-                    </span>
+                    <ItemThumb item={item} onOpen={(url) => setPreview({ url, name: item.name })} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{item.name}</div>
                       <div className="text-muted-foreground">
                         <span className="capitalize">{item.media_type}</span>, {item.default_star_price} Stars
                       </div>
                     </div>
-                    <Select
+                    {canEdit && <><Select
                       aria-label={`Folder for ${item.name}`}
                       value={item.folder_id ?? ""}
                       onChange={(e) => moveItem(item.id, e.target.value)}
@@ -688,13 +763,21 @@ export default function AccountVaultPage() {
                       {folderSelect}
                     </Select>
                     <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Rename or reprice ${item.name}`}
+                      onClick={() => { setError(""); setEditName(item.name); setEditPrice(String(item.default_star_price)); setEditing(item); }}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
                       variant="danger"
                       size="icon"
                       aria-label={`Delete ${item.name}`}
                       onClick={() => setRemoving({ kind: "item", id: item.id, name: item.name })}
                     >
                       <Trash2 />
-                    </Button>
+                    </Button></>}
                   </li>
                 );
               })}
@@ -703,19 +786,52 @@ export default function AccountVaultPage() {
         </section>
       </div>
 
-      <Dialog open={uploadOpen} onOpenChange={(open) => { setUploadOpen(open); if (!open) setError(""); }}>
+      <Dialog open={!!preview} onOpenChange={(open) => { if (!open) setPreview(null); }}>
+        <DialogContent className="md:max-w-md">
+          <DialogHeader><DialogTitle className="truncate">{preview?.name}</DialogTitle></DialogHeader>
+          {preview && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview.url} alt={preview.name} className="mt-4 max-h-[60dvh] w-full rounded-lg bg-muted object-contain" />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editing} onOpenChange={(open) => { if (!open && !saving) { setEditing(null); setError(""); } }}>
+        <DialogContent className="md:max-w-md">
+          <DialogHeader><DialogTitle>Edit item</DialogTitle></DialogHeader>
+          <form onSubmit={handleEdit} className="mt-4 space-y-4">
+            {error && <Notice>{error}</Notice>}
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-name">Name</Label>
+              <Input id="edit-name" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={120} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-price">Price in Stars</Label>
+              <Input id="edit-price" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} type="number" inputMode="numeric" min={1} max={10000} required />
+            </div>
+            <Button type="submit" className="w-full" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={uploadOpen} onOpenChange={(open) => { if (saving) return; setUploadOpen(open); if (!open) setError(""); }}>
         <DialogContent className="md:max-w-md">
           <DialogHeader><DialogTitle>Upload to vault</DialogTitle></DialogHeader>
           <form onSubmit={handleUpload} className="space-y-4">
             {error && <Notice>{error}</Notice>}
             <div className="space-y-1.5">
-              <Label htmlFor="vault-file">Photo or video</Label>
-              <Input id="vault-file" ref={fileRef} type="file" accept="image/*,video/*" required />
+              <Label htmlFor="vault-file">Photos or videos</Label>
+              <Input id="vault-file" ref={fileRef} type="file" accept="image/*,video/*" multiple required disabled={saving} onChange={(e) => setFileCount(e.target.files?.length ?? 0)} />
+              <p className="text-xs text-muted-foreground">
+                {fileCount > 1 ? `${fileCount} files. Each keeps its file name; you can rename them after.` : "You can pick several at once."}
+              </p>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="vault-name">Name (optional)</Label>
-              <Input id="vault-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pool video" />
-            </div>
+            {fileCount <= 1 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="vault-name">Name (optional)</Label>
+                <Input id="vault-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pool video" />
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="vault-price">Price in Stars</Label>
@@ -729,7 +845,18 @@ export default function AccountVaultPage() {
                 </Select>
               </div>
             </div>
-            <Button type="submit" className="w-full" disabled={saving}>{saving ? "Uploading..." : "Upload"}</Button>
+            {progress && (
+              <div aria-live="polite" className="space-y-1.5">
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="truncate">{progress.of > 1 ? `${progress.at} of ${progress.of}: ` : ""}{progress.name}</span>
+                  <span className="shrink-0 text-muted-foreground">{progress.fraction >= 1 ? "Saving..." : `${Math.round(progress.fraction * 100)}%`}</span>
+                </div>
+                <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.fraction * 100)} className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
+                </div>
+              </div>
+            )}
+            <Button type="submit" className="w-full" disabled={saving}>{saving ? "Uploading..." : fileCount > 1 ? `Upload ${fileCount} files` : "Upload"}</Button>
           </form>
         </DialogContent>
       </Dialog>

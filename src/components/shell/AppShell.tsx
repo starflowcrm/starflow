@@ -23,7 +23,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SideNav, TabBar, tabClass, type NavItem } from "@/components/shell/NavLinks";
 import { InstallHint } from "@/components/shell/InstallHint";
-import { clearAuth, getAuthData, type AuthData } from "@/lib/api";
+import { clearAuth, getAuthData, getImpersonation, type AuthData } from "@/lib/api";
+import { disablePush } from "@/lib/push";
 import { starflowWS, type WSStatus } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 
@@ -36,10 +37,10 @@ function useNavItems(role: AuthData["role"] | undefined) {
 
   const inbox = item("/inbox", "Inbox", MessageCircle);
   const help = item("/docs/bot-setup", "Help", HelpCircle);
-  if (role !== "agency") return { all: [inbox, help], tabs: [inbox, help], more: [] };
+  const vault = item("/vault", "Vault", Images, inVault);
+  if (role !== "agency") return { all: [inbox, vault, help], tabs: [inbox, vault, help], more: [] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
-  const vault = item("/vault", "Vault", Images, inVault);
   const chatters = item("/chatters", "Chatters", Users);
   const billing = item("/billing", "Billing", CreditCard);
   return {
@@ -144,7 +145,9 @@ export function AppShell({
 
   useEffect(() => setAuth(getAuthData()), []);
 
-  const logout = () => {
+  const logout = async () => {
+    // While still signed in: stop push to this device for this login
+    if (!getImpersonation()) await Promise.race([disablePush(), new Promise((done) => setTimeout(done, 3000))]);
     clearAuth();
     starflowWS.disconnect();
     router.push("/login");

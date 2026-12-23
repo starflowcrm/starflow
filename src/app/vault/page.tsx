@@ -22,6 +22,7 @@ export default function VaultPickerPage() {
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [error, setError] = useState("");
+  const [agency, setAgency] = useState(true);
 
   const load = useCallback(async () => {
     setError("");
@@ -37,7 +38,7 @@ export default function VaultPickerPage() {
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
-    if (auth.role !== "agency") { router.replace("/inbox"); return; }
+    setAgency(auth.role === "agency");
     load();
   }, [router, load]);
 
@@ -50,10 +51,10 @@ export default function VaultPickerPage() {
       ) : accounts.length === 0 ? (
         <EmptyState
           art="empty-vault"
-          title="Connect an account first"
-          action={<Link href="/accounts" className={buttonVariants()}>Go to accounts</Link>}
+          title={agency ? "Connect an account first" : "No accounts yet"}
+          action={agency ? <Link href="/accounts" className={buttonVariants()}>Go to accounts</Link> : undefined}
         >
-          Your photos and videos are stored per Telegram account.
+          {agency ? "Your photos and videos are stored per Telegram account." : "You see the vault of each account your agency assigns to you."}
         </EmptyState>
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">

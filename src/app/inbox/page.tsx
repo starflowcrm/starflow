@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { AlertsDialog } from "@/components/AlertsDialog";
+import { setAppBadge } from "@/lib/push";
 import { Bell, BellOff, CheckCircle2, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar, accountColor } from "@/components/ui/avatar";
@@ -89,6 +91,8 @@ export default function InboxPage() {
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const openWantedRef = useRef<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
@@ -209,8 +213,25 @@ export default function InboxPage() {
   useEffect(() => {
     const base = document.title.replace(/^\(\d+\+?\)\s*/, "");
     document.title = totalUnread > 0 ? `(${totalUnread > 99 ? "99+" : totalUnread}) ${base}` : base;
+    setAppBadge(totalUnread);
     return () => { document.title = document.title.replace(/^\(\d+\+?\)\s*/, ""); };
   }, [totalUnread]);
+
+  // A tapped push notification names the conversation to open: /inbox?c=12
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("c");
+    if (fromUrl) {
+      openWantedRef.current = Number(fromUrl) || null;
+      window.history.replaceState(null, "", "/inbox");
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type !== "open") return;
+      const id = Number(new URL(String(event.data.url), window.location.origin).searchParams.get("c"));
+      if (id) { openWantedRef.current = id; loadConversations(); }
+    };
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker?.removeEventListener("message", onMessage);
+  }, [loadConversations]);
 
   const toggleNotify = async () => {
     if (notify) {
@@ -373,6 +394,18 @@ export default function InboxPage() {
     // A person opened this chat, so clear its badge here. Telegram is not told.
     if (conv.unread_count > 0) conversationsApi.markRead(conv.id).catch(() => {});
   };
+
+  // Open the chat a push notification pointed at, once the list has it
+  const openWanted = useRef<() => void>(() => {});
+  openWanted.current = () => {
+    const id = openWantedRef.current;
+    if (!id) return;
+    const conv = conversations.find((c) => c.id === id);
+    if (!conv) return;
+    openWantedRef.current = null;
+    handleSelectConversation(conv);
+  };
+  useEffect(() => { openWanted.current(); }, [conversations]);
 
   // Desktop extra: Alt + arrows move between chats, Ctrl or Cmd + K jumps to search
   const moveRef = useRef<(step: number) => void>(() => {});
@@ -552,10 +585,9 @@ export default function InboxPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={toggleNotify}
-                    aria-pressed={notify}
-                    aria-label={notify ? "Turn off new message alerts" : "Turn on new message alerts"}
-                    title={notify ? "Alerts are on: a sound, and a notification when this tab is in the background" : "Turn on a sound and a notification for new messages"}
+                    onClick={() => setAlertsOpen(true)}
+                    aria-label="New message alerts"
+                    title="Sound and push notifications for new messages"
                     className={notify ? "text-info" : undefined}
                   >
                     {notify ? <Bell /> : <BellOff />}
@@ -748,6 +780,7 @@ export default function InboxPage() {
           </section>
         </div>
       )}
+      <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} sound={notify} onToggleSound={toggleNotify} />
     </AppShell>
   );
 }

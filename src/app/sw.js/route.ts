@@ -47,6 +47,44 @@ self.addEventListener("fetch", (event) => {
     return response;
   })());
 });
+// A new fan message. The server sends the account name and the fan name, and
+// the message text only when this device asked for it.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil((async () => {
+    await self.registration.showNotification(data.title || "Starflow", {
+      body: data.body || "New message",
+      tag: data.tag || "starflow",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: data.url || "/inbox" },
+    });
+    if (typeof data.badge === "number" && self.navigator.setAppBadge) {
+      try {
+        if (data.badge > 0) await self.navigator.setAppBadge(data.badge);
+        else await self.navigator.clearAppBadge();
+      } catch (e) {}
+    }
+  })());
+});
+
+// A tap opens that conversation, in the app that is already open when there is one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || "/inbox", self.location.origin);
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const page of pages) {
+      if (new URL(page.url).origin !== target.origin) continue;
+      await page.focus();
+      page.postMessage({ type: "open", url: target.pathname + target.search });
+      return;
+    }
+    await self.clients.openWindow(target.href);
+  })());
+});
 `;
 
 export function GET() {

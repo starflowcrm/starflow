@@ -4,9 +4,10 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Film, ImageIcon, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loading, Notice } from "@/components/ui/states";
+import { VaultThumb } from "@/components/VaultThumb";
 import { cn } from "@/lib/utils";
 import { messagesApi, vaultApi, getAuthData, errorMessage } from "@/lib/api";
 
@@ -186,13 +187,12 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
                 <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain rounded-lg border p-1">
                   {shownItems.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Nothing matches.</p>}
                   {shownItems.map(item => {
-                    const Icon = item.media_type === "video" ? Film : ImageIcon;
                     const selected = selectedVaultItem?.id === item.id;
                     return (
                       <button key={item.id} type="button" aria-pressed={selected}
                         onClick={() => { setSelectedVaultItem(item); setStarCount(String(item.default_star_price)); }}
-                        className={cn("flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left transition-colors", selected ? "bg-primary/15 ring-2 ring-inset ring-primary" : "hover:bg-accent")}>
-                        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        className={cn("flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left transition-colors", selected ? "bg-primary/15 ring-2 ring-inset ring-primary" : "hover:bg-accent")}>
+                        <VaultThumb itemId={item.id} mediaType={item.media_type} />
                         <span className="min-w-0 flex-1 truncate">{item.name}</span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">{item.default_star_price} Stars</span>
                       </button>

@@ -272,6 +272,33 @@ export const vaultApi = {
   upload: (formData: FormData) => requestForm("/vault/", formData),
   delete: (id: number) =>
     request(`/vault/${id}`, { method: "DELETE" }),
+  update: (id: number, data: { name?: string; default_star_price?: number }) =>
+    request(`/vault/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  /** A small preview as a local object URL. The caller revokes it. */
+  thumbUrl: async (id: number): Promise<string> => {
+    const token = getToken();
+    const res = await send(`/vault/${id}/thumb`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error("No preview yet");
+    return URL.createObjectURL(await res.blob());
+  },
+};
+
+// Push notifications for this device
+export const pushApi = {
+  key: (): Promise<{ enabled: boolean; public_key: string }> => request("/push/key"),
+  status: (endpoint: string): Promise<{ subscribed: boolean; show_preview: boolean }> =>
+    request("/push/status", { method: "POST", body: JSON.stringify({ endpoint }) }),
+  subscribe: (sub: PushSubscriptionJSON, show_preview: boolean) =>
+    request("/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint: sub.endpoint, keys: sub.keys, show_preview }),
+    }),
+  preview: (endpoint: string, show_preview: boolean) =>
+    request("/push/preview", { method: "POST", body: JSON.stringify({ endpoint, show_preview }) }),
+  unsubscribe: (endpoint: string) =>
+    request("/push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint }) }),
 };
 
 // Billing

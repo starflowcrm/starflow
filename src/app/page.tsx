@@ -21,7 +21,7 @@ const features: { icon: LucideIcon; title: string; desc: string }[] = [
 const steps = [
   { title: "Create your account", desc: "Sign up with an email. No card needed." },
   { title: "Connect Telegram", desc: "Scan a QR code with the account you want to answer from. Add more accounts any time." },
-  { title: "Set up your bot", desc: "Make one bot in BotFather and paste its token into Starflow. It covers all your accounts, and the setup guide walks you through it." },
+  { title: "Set up your bot", desc: "Make a bot in BotFather and paste its token into the account's settings. Each account can have its own bot, and the setup guide walks you through it." },
   { title: "Add your team, if you have one", desc: "Create a login for each chatter and pick the accounts they can open. Working alone? Skip this." },
   { title: "Start selling", desc: "Fill your vault and send locked media straight from the inbox." },
 ];
@@ -50,8 +50,8 @@ const faqs = [
   { q: "What is Starflow?", a: "A CRM for selling on Telegram. You manage your Telegram accounts, answer fans and sell locked photos and videos from one place." },
   { q: "Who is it for?", a: "Agencies whose chatters answer for several creators, and solo creators who run their own account. Both get the same tools on the same plan." },
   { q: "How does paid media work?", a: "You send a locked photo or video from the inbox with a price in Telegram Stars. The fan sees a blurred preview and pays inside Telegram to unlock it." },
-  { q: "Do I need a Telegram bot?", a: "Yes, one bot covers all your accounts. You create it in BotFather, paste its token into Starflow and attach it to your Telegram account as a Business Bot. The setup guide shows each step and takes about ten minutes." },
-  { q: "How many accounts can I add?", a: "As many as you need. The first one is included in the plan and each extra account is $4.99 a month." },
+  { q: "Do I need a Telegram bot?", a: "Yes, each Telegram account needs a bot, and you can use the same bot on several accounts. You create it in BotFather, paste its token into Starflow and attach it to your Telegram account as a Business Bot. The setup guide shows each step and takes about ten minutes." },
+  { q: "How many accounts can I add?", a: "As many as you need. The first one is included in the plan and each extra account is $EXTRA a month." },
   { q: "What can my chatters see?", a: "Only the conversations of the accounts you assign to them. The owner's login sees everything." },
   { q: "Can I cancel?", a: "Yes, any time, from the billing page. You keep access until the end of the month you paid for." },
 ];
@@ -141,7 +141,28 @@ function InboxPreview() {
   );
 }
 
-export default function Home() {
+type Prices = { base_price: number; extra_account_price: number; included_accounts: number; commission_rate: number };
+const fallbackPrices: Prices = { base_price: 29.99, extra_account_price: 4.99, included_accounts: 1, commission_rate: 0.05 };
+
+// Prices come from the backend so the landing page can never disagree with billing.
+async function loadPrices(): Promise<Prices> {
+  try {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/billing/prices`, { next: { revalidate: 3600 } });
+    if (!res.ok) return fallbackPrices;
+    const data = await res.json();
+    return typeof data.base_price === "number" && typeof data.extra_account_price === "number" && typeof data.commission_rate === "number"
+      ? { ...fallbackPrices, ...data } : fallbackPrices;
+  } catch {
+    return fallbackPrices;
+  }
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`;
+
+export default async function Home() {
+  const prices = await loadPrices();
+  const total = (accounts: number) => money(prices.base_price + Math.max(0, accounts - prices.included_accounts) * prices.extra_account_price);
   return (
     <div className="sf-landing dark relative min-h-app overflow-x-clip bg-indigo-deep text-foreground">
       <StarField />
@@ -161,7 +182,7 @@ export default function Home() {
               <Link href="/signup" className={cn(buttonVariants({ size: "lg" }), "max-sm:w-full")}>Create your account<ArrowRight /></Link>
               <Link href="/login" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "max-sm:w-full")}>Sign in</Link>
             </div>
-            <p className={cn("mt-5", muted)}>Free to sign up, no card needed. Plans start at $29.99 a month.</p>
+            <p className={cn("mt-5", muted)}>Free to sign up, no card needed. Plans start at {money(prices.base_price)} a month.</p>
           </div>
           <InboxPreview />
         </section>
@@ -247,24 +268,24 @@ export default function Home() {
             <div className="sf-reveal grid gap-4 md:grid-cols-3">
               <div className={cn(panel, "flex flex-col border-apricot/50 p-6")}>
                 <h3 className="font-sans text-base font-medium">Monthly plan</h3>
-                <p className="mt-2"><span className="font-display text-4xl font-semibold">$29.99</span> <span className={muted}>a month</span></p>
+                <p className="mt-2"><span className="font-display text-4xl font-semibold">{money(prices.base_price)}</span> <span className={muted}>a month</span></p>
                 <p className={cn("mb-5 mt-1", muted)}>Includes 1 Telegram account</p>
                 <CheckList items={["Inbox and vault", "Logins for your team", "Monthly fee is added to your credit balance"]} className="mb-6" />
                 <Link href="/signup" className={cn(buttonVariants(), "mt-auto w-full")}>Get started</Link>
               </div>
               <div className={cn(panel, "p-6")}>
                 <h3 className="font-sans text-base font-medium">Extra accounts</h3>
-                <p className="mt-2"><span className="font-display text-4xl font-semibold">$4.99</span> <span className={muted}>each a month</span></p>
+                <p className="mt-2"><span className="font-display text-4xl font-semibold">{money(prices.extra_account_price)}</span> <span className={muted}>each a month</span></p>
                 <p className={cn("mb-5 mt-1", muted)}>For every account after the first</p>
                 <dl className="space-y-2.5">
-                  {[["1 account", "$29.99"], ["5 accounts", "$49.95"], ["10 accounts", "$74.90"], ["25 accounts", "$149.75"]].map(([label, price]) => (
+                  {[1, 5, 10, 25].map((n) => [n === 1 ? "1 account" : `${n} accounts`, total(n)]).map(([label, price]) => (
                     <div key={label} className="flex justify-between"><dt className={muted}>{label}</dt><dd className="tabular-nums">{price}/mo</dd></div>
                   ))}
                 </dl>
               </div>
               <div className={cn(panel, "p-6")}>
                 <h3 className="font-sans text-base font-medium">Sales commission</h3>
-                <p className="mt-2"><span className="font-display text-4xl font-semibold">5%</span> <span className={muted}>of paid media</span></p>
+                <p className="mt-2"><span className="font-display text-4xl font-semibold">{percent(prices.commission_rate)}</span> <span className={muted}>of paid media</span></p>
                 <p className={cn("mb-5 mt-1", muted)}>Taken from your credit balance</p>
                 <CheckList items={["Stars go directly to your bot", "Taken automatically on each sale", "Top up when your balance runs low"]} />
               </div>
@@ -276,7 +297,7 @@ export default function Home() {
           <div className="mx-auto max-w-3xl">
             <Heading title="Common questions" />
             <div className="divide-y divide-indigo-line border-y border-indigo-line">
-              {faqs.map(({ q, a }) => (
+              {faqs.map(({ q, a }) => ({ q, a: a.replace("$EXTRA", money(prices.extra_account_price)) })).map(({ q, a }) => (
                 <details key={q} className="group">
                   <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded py-4 text-base font-medium [&::-webkit-details-marker]:hidden">
                     {q}

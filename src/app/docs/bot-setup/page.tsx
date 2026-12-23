@@ -114,12 +114,12 @@ export default function BotSetupGuidePage() {
             </li>
             <li>A Starflow login with the agency role, which is what lets you reach Settings.</li>
           </ul>
-          <Note tone="warn" title="One bot covers your whole workspace">
+          <Note tone="warn" title="Each account has its own bot settings">
             <p>
-              You set the token on an individual account&apos;s Settings page, but it saves against
-              your agency, not that one account. Every account and every chatter in your workspace
-              shares this one bot. Setting it twice on two accounts does not create two bots, the
-              second save just overwrites the first.
+              You set the token on each account&apos;s Settings page, and it saves for that account
+              only. You can make a separate bot for each account, or paste the same token on several
+              accounts. Either way, each Telegram account has to add the bot as its own Business Bot
+              before it can send locked media.
             </p>
           </Note>
         </section>
@@ -312,8 +312,8 @@ export default function BotSetupGuidePage() {
                 Bot token not configured. Set it in Accounts settings.
               </p>
               <p className={body}>
-                Your workspace has no token stored at all. Redo step 2. Worth knowing that clearing
-                the field on any account clears it for everyone.
+                This account has no token stored. Redo step 2 on this account&apos;s Settings page.
+                Each account keeps its own bot settings.
               </p>
             </div>
 

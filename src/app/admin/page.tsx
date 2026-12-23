@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
 import { AdminPage, shortDate, Stats, usd } from "@/components/admin/AdminPage";
+import { SeriesChart } from "@/components/admin/SeriesChart";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { DataTable } from "@/components/ui/data-table";
 import { Loading, Notice } from "@/components/ui/states";
@@ -89,6 +90,11 @@ export default function AdminDashboard() {
               { label: "Deletion requests", value: overview.deletion_requests },
             ]}
           />
+          <div className="grid gap-3 lg:grid-cols-3">
+            <SeriesChart title="Signups by week" points={overview.signups_by_week.map((w: { bucket: string; count: number }) => ({ bucket: w.bucket, value: w.count }))} />
+            <SeriesChart title="Sales volume by week" format={usd} points={(overview.sales_series ?? []).map((w: { bucket: string; volume: number }) => ({ bucket: w.bucket, value: w.volume }))} />
+            <SeriesChart title="Commission by week" format={usd} points={(overview.sales_series ?? []).map((w: { bucket: string; commission: number }) => ({ bucket: w.bucket, value: w.commission }))} />
+          </div>
           {!overview.mail_configured && (
             <Notice tone="info">Email sending is not set up. Password reset links wait under <Link href="/admin/reset-links" className="font-semibold underline">Links</Link>.</Notice>
           )}

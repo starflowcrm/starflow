@@ -57,6 +57,7 @@ interface BillingStatus {
   cancel_at_period_end: boolean;
   has_billing_account: boolean;
   subscription_status: string | null;
+  commission_rate?: number;
   subscription_current_period_end: string | null;
   credit_balance: number;
   account_count: number;
@@ -382,7 +383,7 @@ export default function BillingPage() {
           <ul className="space-y-2 text-muted-foreground">
             <li><span className="font-medium text-foreground">${status.base_price.toFixed(2)}/mo</span> covers the plan and 1 Telegram account.</li>
             <li><span className="font-medium text-foreground">${status.extra_account_price.toFixed(2)}/mo</span> for each extra Telegram account.</li>
-            <li><span className="font-medium text-foreground">5% commission</span> comes off your credit balance on each paid media sale (Stars valued at about $0.013 each).</li>
+            <li><span className="font-medium text-foreground">{Number(((status.commission_rate ?? 0.05) * 100).toFixed(2))}% commission</span> comes off your credit balance on each paid media sale (Stars valued at about $0.013 each).</li>
             <li>Credits are prepaid, so top up your balance before sending paid media.</li>
           </ul>
         </section>

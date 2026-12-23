@@ -2,15 +2,18 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useDialogFocus } from "@/components/ui/use-dialog-focus";
 
 interface DialogContextValue {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  titleId: string;
 }
 
 const DialogContext = React.createContext<DialogContextValue>({
   open: false,
   onOpenChange: () => {},
+  titleId: "",
 });
 
 function Dialog({
@@ -25,9 +28,10 @@ function Dialog({
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
   const onOpenChange = controlledOnOpenChange ?? setUncontrolledOpen;
+  const titleId = React.useId();
 
   return (
-    <DialogContext.Provider value={{ open, onOpenChange }}>
+    <DialogContext.Provider value={{ open, onOpenChange, titleId }}>
       {children}
     </DialogContext.Provider>
   );
@@ -58,7 +62,8 @@ function DialogContent({
   children,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  const { open, onOpenChange } = React.useContext(DialogContext);
+  const { open, onOpenChange, titleId } = React.useContext(DialogContext);
+  const panelRef = useDialogFocus(open, () => onOpenChange(false));
 
   if (!open) return null;
 
@@ -69,13 +74,20 @@ function DialogContent({
         onClick={() => onOpenChange(false)}
       />
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         className={cn(
-          "relative z-50 w-full max-w-lg rounded-xl border bg-background p-6 shadow-lg",
+          "relative z-50 w-full max-w-lg rounded-xl border bg-background p-6 shadow-lg outline-none max-h-[90vh] overflow-y-auto",
           className
         )}
         {...props}
       >
         <button
+          type="button"
+          aria-label="Close"
           onClick={() => onOpenChange(false)}
           className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100"
         >
@@ -105,8 +117,10 @@ function DialogTitle({
   className,
   ...props
 }: React.HTMLAttributes<HTMLHeadingElement>) {
+  const { titleId } = React.useContext(DialogContext);
   return (
     <h2
+      id={titleId}
       className={cn("text-lg font-semibold leading-none tracking-tight", className)}
       {...props}
     />

@@ -32,7 +32,19 @@ interface Chatter {
   id: number;
   name: string;
   email: string;
+  is_active?: boolean;
+  online?: boolean;
+  last_active_at?: string | null;
   assigned_accounts: ChatterAccount[];
+}
+
+function lastActive(chatter: Chatter): string {
+  if (chatter.online) return "Online now";
+  if (!chatter.last_active_at) return "Not signed in yet";
+  const mins = Math.max(1, Math.round((Date.now() - Date.parse(chatter.last_active_at)) / 60000));
+  if (mins < 60) return `Last active ${mins} min ago`;
+  if (mins < 1440) return `Last active ${Math.round(mins / 60)} h ago`;
+  return `Last active ${new Date(chatter.last_active_at).toLocaleDateString([], { month: "short", day: "numeric" })}`;
 }
 
 interface Account {
@@ -62,6 +74,42 @@ export default function ChattersPage() {
   const [assignError, setAssignError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [removing, setRemoving] = useState<Chatter | null>(null);
+  const [editing, setEditing] = useState<Chatter | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  const openEdit = (chatter: Chatter) => {
+    setEditing(chatter); setEditName(chatter.name); setEditEmail(chatter.email); setEditPassword(""); setEditError("");
+  };
+
+  const handleEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true); setEditError("");
+    try {
+      await chattersApi.update(editing.id, {
+        name: editName.trim(),
+        email: editEmail.trim(),
+        ...(editPassword ? { password: editPassword } : {}),
+      });
+      setEditing(null);
+      await loadData();
+    } catch (err) {
+      setEditError(errorMessage(err, "Could not save the changes"));
+    } finally { setSavingEdit(false); }
+  };
+
+  const setActive = async (chatter: Chatter, active: boolean) => {
+    try {
+      await chattersApi.update(chatter.id, { is_active: active });
+      await loadData();
+    } catch (err) {
+      setLoadError(errorMessage(err, "Could not change that login"));
+    }
+  };
 
   useEffect(() => {
     const authData = getAuthData();
@@ -190,6 +238,29 @@ export default function ChattersPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!editing} onOpenChange={(open) => { if (!open) setEditing(null); }}>
+        <DialogContent className="md:max-w-md">
+          <DialogHeader><DialogTitle>Edit {editing?.name}</DialogTitle></DialogHeader>
+          <form onSubmit={handleEdit} className="space-y-4">
+            {editError && <Notice>{editError}</Notice>}
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-name">Name</Label>
+              <Input id="edit-name" autoComplete="off" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-email">Email</Label>
+              <Input id="edit-email" type="email" autoComplete="off" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-password">New password</Label>
+              <PasswordInput id="edit-password" autoComplete="new-password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} />
+              <p className="text-xs text-muted-foreground">Leave empty to keep the current one. A new password signs them out everywhere.</p>
+            </div>
+            <Button type="submit" className="w-full" disabled={savingEdit}>{savingEdit ? "Saving..." : "Save"}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <ConfirmDialog
         open={!!removing}
         title={`Remove ${removing?.name ?? "chatter"}?`}
@@ -215,8 +286,15 @@ export default function ChattersPage() {
           {chatters.map((chatter) => (
             <li key={chatter.id} className="flex flex-wrap items-center gap-3 p-4">
               <div className="min-w-0 flex-1 basis-52">
-                <h2 className="truncate font-sans text-base font-semibold">{chatter.name}</h2>
+                <h2 className="flex items-center gap-2 truncate font-sans text-base font-semibold">
+                  <span className="truncate">{chatter.name}</span>
+                  {chatter.is_active === false && <Badge variant="outline">Turned off</Badge>}
+                </h2>
                 <div className="truncate text-muted-foreground">{chatter.email}</div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={cn("h-2 w-2 rounded-full", chatter.online ? "bg-success" : "bg-border")} />
+                  {lastActive(chatter)}
+                </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {chatter.assigned_accounts.length === 0 ? (
                     <Badge variant="outline">No accounts assigned</Badge>
@@ -227,7 +305,11 @@ export default function ChattersPage() {
                   )}
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => openEdit(chatter)}>Edit</Button>
+                <Button variant="secondary" size="sm" onClick={() => setActive(chatter, chatter.is_active === false)}>
+                  {chatter.is_active === false ? "Turn on" : "Turn off"}
+                </Button>
                 <Button variant="secondary" size="sm"
                   onClick={() => { setAssignError(""); setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.map((a) => a.id)); }}>
                   Manage accounts

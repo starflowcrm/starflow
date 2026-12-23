@@ -16,7 +16,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { getAuthData, chattersApi, accountsApi, clearAuth } from "@/lib/api";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { getAuthData, chattersApi, accountsApi, clearAuth, errorMessage } from "@/lib/api";
 
 interface ChatterAccount {
   id: number;
@@ -35,6 +36,7 @@ interface Account {
   id: number;
   phone: string;
   display_name: string | null;
+  is_active?: boolean;
 }
 
 export default function ChattersPage() {
@@ -56,6 +58,9 @@ export default function ChattersPage() {
   const [assignChatter, setAssignChatter] = useState<Chatter | null>(null);
   const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([]);
   const [assigning, setAssigning] = useState(false);
+  const [assignError, setAssignError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [removing, setRemoving] = useState<Chatter | null>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -78,8 +83,11 @@ export default function ChattersPage() {
         accountsApi.list(),
       ]);
       setChatters(chattersData);
-      setAccounts(accountsData);
-    } catch {} finally { setLoading(false); }
+      setAccounts(accountsData.filter((a: Account) => a.is_active !== false));
+      setLoadError("");
+    } catch (err) {
+      setLoadError(errorMessage(err, "Could not load chatters"));
+    } finally { setLoading(false); }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -98,18 +106,19 @@ export default function ChattersPage() {
   const handleAssign = async () => {
     if (!assignChatter) return;
     setAssigning(true);
+    setAssignError("");
     try {
       await chattersApi.assign(assignChatter.id, selectedAccountIds);
       setAssignChatter(null);
       await loadData();
-    } catch {} finally { setAssigning(false); }
+    } catch (err) {
+      setAssignError(errorMessage(err, "Could not save the assignments"));
+    } finally { setAssigning(false); }
   };
 
   const handleDelete = async (id: number) => {
-    try {
-      await chattersApi.delete(id);
-      setChatters((prev) => prev.filter((c) => c.id !== id));
-    } catch {}
+    await chattersApi.delete(id);
+    setChatters((prev) => prev.filter((c) => c.id !== id));
   };
 
   const toggleAccountSelection = (accountId: number) => {
@@ -173,16 +182,16 @@ export default function ChattersPage() {
               {createError && <div className="text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-3 rounded-lg border border-red-200 dark:border-red-400/20">{createError}</div>}
               <form onSubmit={handleCreate} className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-slate-700 dark:text-white/70">Name</Label>
-                  <Input value={newName} onChange={(e) => setNewName(e.target.value)} required className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+                  <Label htmlFor="chatter-name" className="text-slate-700 dark:text-white/70">Name</Label>
+                  <Input id="chatter-name" value={newName} onChange={(e) => setNewName(e.target.value)} required className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-700 dark:text-white/70">Email</Label>
-                  <Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+                  <Label htmlFor="chatter-email" className="text-slate-700 dark:text-white/70">Email</Label>
+                  <Input id="chatter-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-700 dark:text-white/70">Password</Label>
-                  <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+                  <Label htmlFor="chatter-password" className="text-slate-700 dark:text-white/70">Password</Label>
+                  <Input id="chatter-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                 </div>
                 <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={creating}>
                   {creating ? "Creating..." : "Create Chatter"}
@@ -200,7 +209,7 @@ export default function ChattersPage() {
             </DialogHeader>
             <div className="space-y-2">
               {accounts.map((acc) => (
-                <button key={acc.id} onClick={() => toggleAccountSelection(acc.id)}
+                <button key={acc.id} aria-pressed={selectedAccountIds.includes(acc.id)} onClick={() => toggleAccountSelection(acc.id)}
                   className={`w-full text-left p-3 rounded-lg border transition-all ${
                     selectedAccountIds.includes(acc.id)
                       ? "border-blue-500 bg-blue-50 dark:bg-blue-600/20"
@@ -214,14 +223,31 @@ export default function ChattersPage() {
                 <p className="text-sm text-slate-400 dark:text-white/40 text-center py-4">No accounts available. Connect a Telegram account first.</p>
               )}
             </div>
+            {assignError && <div role="alert" className="my-2 text-sm text-red-500 dark:text-red-400">{assignError}</div>}
             <Button onClick={handleAssign} className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={assigning}>
               {assigning ? "Saving..." : "Save Assignments"}
             </Button>
           </DialogContent>
         </Dialog>
 
+        <ConfirmDialog
+          open={!!removing}
+          title={`Remove ${removing?.name ?? "chatter"}?`}
+          description="Their login stops working right away and they lose access to every account."
+          confirmLabel="Remove"
+          onConfirm={async () => { if (removing) await handleDelete(removing.id); }}
+          onClose={() => setRemoving(null)}
+        />
+
+        {loadError && (
+          <div role="alert" className="mb-3 text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-3 rounded-lg border border-red-200 dark:border-red-400/20">
+            {loadError}{" "}
+            <button onClick={loadData} className="underline">Try again</button>
+          </div>
+        )}
+
         <div className="space-y-3">
-          {chatters.length === 0 ? (
+          {chatters.length === 0 && loadError ? null : chatters.length === 0 ? (
             <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl p-8 text-center text-slate-400 dark:text-white/40">
               No chatters added yet
             </div>
@@ -233,10 +259,10 @@ export default function ChattersPage() {
                   <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm"
                       className="border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-white/70 hover:bg-black/5 dark:hover:bg-white/5"
-                      onClick={() => { setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.map((a) => a.id)); }}>
+                      onClick={() => { setAssignError(""); setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.map((a) => a.id)); }}>
                       Manage Accounts
                     </Button>
-                    <Button variant="ghost" size="sm" className="text-red-500 dark:text-red-400 hover:text-red-400" onClick={() => handleDelete(chatter.id)}>Remove</Button>
+                    <Button variant="ghost" size="sm" className="text-red-500 dark:text-red-400 hover:text-red-400" onClick={() => setRemoving(chatter)}>Remove</Button>
                   </div>
                 </div>
                 <div className="text-sm text-slate-500 dark:text-white/50 mb-2">{chatter.email}</div>

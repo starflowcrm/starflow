@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { getAuthData, accountsApi, clearAuth } from "@/lib/api";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { getAuthData, accountsApi, clearAuth, errorMessage } from "@/lib/api";
 import { starflowWS } from "@/lib/ws";
 
 interface Account {
@@ -24,8 +25,15 @@ interface Account {
   proxy_host: string | null;
   proxy_port: number | null;
   proxy_username: string | null;
-  proxy_password: string | null;
+  session_status?: string | null;
 }
+
+const STATUS_LABELS: Record<string, string> = {
+  connected: "Connected",
+  connecting: "Connecting",
+  expired: "Login expired",
+  banned: "Banned by Telegram",
+};
 
 export default function AccountsPage() {
   const router = useRouter();
@@ -46,7 +54,10 @@ export default function AccountsPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [syncingId, setSyncingId] = useState<number | null>(null);
-  const [syncResult, setSyncResult] = useState<string | null>(null);
+  const [syncResults, setSyncResults] = useState<Record<number, { ok: boolean; text: string }>>({});
+  const [accountErrors, setAccountErrors] = useState<Record<number, string>>({});
+  const [loadError, setLoadError] = useState("");
+  const [removing, setRemoving] = useState<Account | null>(null);
   const qrRefreshTimer = useRef<NodeJS.Timeout | null>(null);
   const qrPollTimer = useRef<NodeJS.Timeout | null>(null);
 
@@ -78,18 +89,37 @@ export default function AccountsPage() {
       const data = raw as unknown as { auth_token: string; account: Account };
       if (data.auth_token === qrAuthToken) {
         setQrStatus("success");
-        setAccounts((prev) => [...prev, data.account]);
+        setAccounts((prev) => upsertAccount(prev, data.account));
+        clearQrTimers();
         setTimeout(() => { setDialogOpen(false); resetDialog(); }, 1000);
       }
     });
     return unsub;
   }, [auth, qrAuthToken]);
 
+  useEffect(() => {
+    return starflowWS.on("account_status", (data) => {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === data.account_id ? { ...a, session_status: data.status as string } : a))
+      );
+    });
+  }, []);
+
+  useEffect(() => () => clearQrTimers(), []);
+
+  const upsertAccount = (list: Account[], account: Account) =>
+    list.some((a) => a.id === account.id)
+      ? list.map((a) => (a.id === account.id ? { ...a, ...account } : a))
+      : [...list, account];
+
   const loadAccounts = async () => {
     try {
       const data = await accountsApi.list();
       setAccounts(data);
-    } catch {} finally { setLoading(false); }
+      setLoadError("");
+    } catch (err) {
+      setLoadError(errorMessage(err, "Could not load accounts"));
+    } finally { setLoading(false); }
   };
 
   const startQrAuth = useCallback(async () => {
@@ -107,10 +137,7 @@ export default function AccountsPage() {
           const status = await accountsApi.qrStatus(result.auth_token);
           if (status.status === "success" && status.account) {
             setQrStatus("success");
-            setAccounts((prev) => {
-              if (prev.some((a) => a.id === status.account.id)) return prev;
-              return [...prev, status.account];
-            });
+            setAccounts((prev) => upsertAccount(prev, status.account));
             clearQrTimers();
             setTimeout(() => { setDialogOpen(false); resetDialog(); }, 1000);
           } else if (status.status === "needs_password") {
@@ -192,11 +219,46 @@ export default function AccountsPage() {
   };
 
   const handleDisconnect = async (id: number) => {
-    try {
-      await accountsApi.delete(id);
-      setAccounts((prev) => prev.filter((a) => a.id !== id));
-    } catch {}
+    await accountsApi.delete(id);
+    await loadAccounts();
   };
+
+  const handleRename = async (id: number) => {
+    const name = editName.trim();
+    if (!name) return;
+    setAccountErrors((prev) => ({ ...prev, [id]: "" }));
+    try {
+      await accountsApi.rename(id, name);
+      setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, display_name: name } : a)));
+      setEditingId(null);
+    } catch (err) {
+      setAccountErrors((prev) => ({ ...prev, [id]: errorMessage(err, "Could not rename the account") }));
+    }
+  };
+
+  const handleSync = async (id: number) => {
+    setSyncingId(id);
+    setSyncResults((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    try {
+      const result = await accountsApi.syncHistory(id);
+      const text = `Synced ${result.conversations_synced} conversations, ${result.messages_synced} messages`;
+      setSyncResults((prev) => ({ ...prev, [id]: { ok: true, text } }));
+    } catch (err) {
+      const text = errorMessage(err, "Sync failed");
+      setSyncResults((prev) => ({ ...prev, [id]: { ok: false, text } }));
+    } finally { setSyncingId(null); }
+  };
+
+  const statusLabel = (account: Account) => {
+    if (!account.is_active) return "Disconnected";
+    return STATUS_LABELS[account.session_status ?? "connected"] ?? "Not connected";
+  };
+  const isConnected = (account: Account) =>
+    account.is_active && (account.session_status ?? "connected") === "connected";
 
   const resetDialog = () => {
     setActiveTab("qr"); setStep("phone"); setPhone(""); setCode("");
@@ -240,7 +302,7 @@ export default function AccountsPage() {
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           )}
-          <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60" onClick={() => { clearAuth(); router.push("/login"); }}>Logout</Button>
+          <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60" onClick={() => { clearAuth(); starflowWS.disconnect(); router.push("/login"); }}>Logout</Button>
         </div>
       </div>
 
@@ -301,10 +363,7 @@ export default function AccountsPage() {
                           const result = await accountsApi.submitQrPassword(qrAuthToken, twoFaPassword);
                           if (result.status === "success" && result.account) {
                             setQrStatus("success");
-                            setAccounts((prev) => {
-                              if (prev.some((a: Account) => a.id === result.account.id)) return prev;
-                              return [...prev, result.account];
-                            });
+                            setAccounts((prev) => upsertAccount(prev, result.account));
                             setTimeout(() => { setDialogOpen(false); resetDialog(); }, 1000);
                           } else { setError(result.error || "Invalid password"); }
                         } catch (err) { setError(err instanceof Error ? err.message : "Failed to submit password"); }
@@ -320,7 +379,7 @@ export default function AccountsPage() {
                       <p className="text-sm text-slate-500 dark:text-white/50 text-center">
                         This account has two-factor authentication enabled. Enter your Telegram 2FA password.
                       </p>
-                      <Input type="password" placeholder="2FA Password" value={twoFaPassword}
+                      <Input type="password" aria-label="Two-factor password" placeholder="2FA Password" value={twoFaPassword}
                         onChange={(e) => setTwoFaPassword(e.target.value)} required
                         className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                       <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500" disabled={twoFaSubmitting}>
@@ -348,8 +407,8 @@ export default function AccountsPage() {
                   {step === "phone" && (
                     <form onSubmit={handleStartAuth} className="space-y-4">
                       <div className="space-y-2">
-                        <Label className="text-slate-700 dark:text-white/70">Phone Number (with country code)</Label>
-                        <Input placeholder="+1234567890" value={phone}
+                        <Label htmlFor="tg-phone" className="text-slate-700 dark:text-white/70">Phone Number (with country code)</Label>
+                        <Input id="tg-phone" placeholder="+1234567890" value={phone}
                           onChange={(e) => setPhone(e.target.value)} required
                           className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                       </div>
@@ -361,8 +420,8 @@ export default function AccountsPage() {
                   {step === "code" && (
                     <form onSubmit={handleVerifyCode} className="space-y-4">
                       <div className="space-y-2">
-                        <Label className="text-slate-700 dark:text-white/70">Verification Code</Label>
-                        <Input placeholder="12345" value={code}
+                        <Label htmlFor="tg-code" className="text-slate-700 dark:text-white/70">Verification Code</Label>
+                        <Input id="tg-code" autoComplete="one-time-code" placeholder="12345" value={code}
                           onChange={(e) => setCode(e.target.value)} required
                           className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                         <p className="text-xs text-slate-400 dark:text-white/40">Check your Telegram app for the code</p>
@@ -375,8 +434,8 @@ export default function AccountsPage() {
                   {step === "password" && (
                     <form onSubmit={handleVerifyPassword} className="space-y-4">
                       <div className="space-y-2">
-                        <Label className="text-slate-700 dark:text-white/70">Two-Factor Password</Label>
-                        <Input type="password" placeholder="2FA Password" value={twoFaPassword}
+                        <Label htmlFor="tg-2fa" className="text-slate-700 dark:text-white/70">Two-Factor Password</Label>
+                        <Input id="tg-2fa" type="password" placeholder="2FA Password" value={twoFaPassword}
                           onChange={(e) => setTwoFaPassword(e.target.value)} required autoFocus
                           className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
                         <p className="text-xs text-slate-400 dark:text-white/40">
@@ -394,8 +453,24 @@ export default function AccountsPage() {
           </Dialog>
         </div>
 
+        <ConfirmDialog
+          open={!!removing}
+          title={`Disconnect ${removing?.display_name || removing?.phone || "account"}?`}
+          description="This logs Starflow out of the Telegram account. New messages stop arriving here, and you need to log in again to reconnect it."
+          confirmLabel="Disconnect"
+          onConfirm={async () => { if (removing) await handleDisconnect(removing.id); }}
+          onClose={() => setRemoving(null)}
+        />
+
+        {loadError && (
+          <div role="alert" className="mb-3 text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-3 rounded-lg border border-red-200 dark:border-red-400/20">
+            {loadError}{" "}
+            <button onClick={loadAccounts} className="underline">Try again</button>
+          </div>
+        )}
+
         <div className="space-y-3">
-          {accounts.length === 0 ? (
+          {accounts.length === 0 && loadError ? null : accounts.length === 0 ? (
             <div className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-white/30 dark:border-white/10 rounded-2xl p-8 text-center text-slate-400 dark:text-white/40">
               No Telegram accounts connected yet
             </div>
@@ -407,22 +482,20 @@ export default function AccountsPage() {
                     <div className="flex items-center gap-2">
                       {editingId === account.id ? (
                         <form className="flex items-center gap-2"
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            try { await accountsApi.rename(account.id, editName); setAccounts((prev) => prev.map((a) => a.id === account.id ? { ...a, display_name: editName } : a)); } catch {}
-                            setEditingId(null);
-                          }}>
-                          <Input value={editName} onChange={(e) => setEditName(e.target.value)}
+                          onSubmit={(e) => { e.preventDefault(); handleRename(account.id); }}>
+                          <Input aria-label="Account name" value={editName} onChange={(e) => setEditName(e.target.value)}
                             className="h-7 w-48 bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10 text-sm" autoFocus
                             onKeyDown={(e) => { if (e.key === "Escape") setEditingId(null); }} />
                           <Button type="submit" variant="ghost" size="sm" className="h-7 text-green-600 dark:text-green-400 text-xs px-2">Save</Button>
                           <Button type="button" variant="ghost" size="sm" className="h-7 text-slate-400 text-xs px-2" onClick={() => setEditingId(null)}>Cancel</Button>
                         </form>
                       ) : (
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-white cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                        <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                          <button type="button" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                           onClick={() => { setEditingId(account.id); setEditName(account.display_name || account.phone); }}
                           title="Click to rename">
                           {account.display_name || account.phone}
+                          </button>
                         </h3>
                       )}
                       {account.proxy_host && (
@@ -430,20 +503,13 @@ export default function AccountsPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge className={account.is_active ? "bg-green-100 dark:bg-green-600/20 text-green-700 dark:text-green-400 border-0" : "bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-white/50 border-0"}>
-                        {account.is_active ? "Active" : "Disconnected"}
+                      <Badge className={isConnected(account) ? "bg-green-100 dark:bg-green-600/20 text-green-700 dark:text-green-400 border-0" : account.is_active ? "bg-red-100 dark:bg-red-600/20 text-red-700 dark:text-red-400 border-0" : "bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-white/50 border-0"}>
+                        {statusLabel(account)}
                       </Badge>
                       {account.is_active && (
                         <Button variant="ghost" size="sm" className="text-purple-600 dark:text-purple-400 hover:text-purple-500 text-xs"
-                          disabled={syncingId === account.id}
-                          onClick={async () => {
-                            setSyncingId(account.id); setSyncResult(null);
-                            try {
-                              const result = await accountsApi.syncHistory(account.id);
-                              setSyncResult(`Synced ${result.conversations_synced} conversations, ${result.messages_synced} messages`);
-                            } catch (err) { setSyncResult(err instanceof Error ? err.message : "Sync failed"); }
-                            finally { setSyncingId(null); }
-                          }}>
+                          disabled={syncingId !== null || !isConnected(account)}
+                          onClick={() => handleSync(account.id)}>
                           {syncingId === account.id ? "Syncing..." : "Sync Chat History"}
                         </Button>
                       )}
@@ -451,7 +517,7 @@ export default function AccountsPage() {
                         <Button variant="ghost" size="sm" className="text-blue-600 dark:text-blue-400 hover:text-blue-500 text-xs">Dashboard &rarr;</Button>
                       </Link>
                       {account.is_active && (
-                        <Button variant="ghost" size="sm" className="text-red-500 dark:text-red-400 hover:text-red-400" onClick={() => handleDisconnect(account.id)}>Disconnect</Button>
+                        <Button variant="ghost" size="sm" className="text-red-500 dark:text-red-400 hover:text-red-400" onClick={() => setRemoving(account)}>Disconnect</Button>
                       )}
                     </div>
                   </div>
@@ -459,7 +525,17 @@ export default function AccountsPage() {
                     <div>Phone: {account.phone}</div>
                     {account.username && <div>@{account.username}</div>}
                     {account.proxy_host && <div>Proxy: {account.proxy_host}:{account.proxy_port}{account.proxy_username && ` (${account.proxy_username})`}</div>}
-                    {syncResult && syncingId === null && <div className="text-xs text-green-600 dark:text-green-400 mt-1">{syncResult}</div>}
+                    {account.is_active && !isConnected(account) && account.session_status !== "connecting" && (
+                      <div className="text-xs text-red-500 dark:text-red-400 mt-1">
+                        This account is not receiving messages. Use Connect Account to log in to it again.
+                      </div>
+                    )}
+                    {accountErrors[account.id] && <div role="alert" className="text-xs text-red-500 dark:text-red-400 mt-1">{accountErrors[account.id]}</div>}
+                    {syncResults[account.id] && (
+                      <div role="status" className={`text-xs mt-1 ${syncResults[account.id].ok ? "text-green-600 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}>
+                        {syncResults[account.id].text}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

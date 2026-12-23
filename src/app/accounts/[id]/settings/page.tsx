@@ -6,7 +6,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getAuthData, accountsApi, botTokenApi } from "@/lib/api";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { getAuthData, accountsApi, botTokenApi, errorMessage } from "@/lib/api";
 
 interface Account {
   id: number;
@@ -17,7 +18,7 @@ interface Account {
   proxy_host: string | null;
   proxy_port: number | null;
   proxy_username: string | null;
-  proxy_password: string | null;
+  has_proxy_password?: boolean;
 }
 
 export default function AccountSettingsPage() {
@@ -33,6 +34,10 @@ export default function AccountSettingsPage() {
   const [proxyPassword, setProxyPassword] = useState("");
   const [proxySaving, setProxySaving] = useState(false);
   const [proxySuccess, setProxySuccess] = useState("");
+  const [proxyError, setProxyError] = useState("");
+  const [hasProxyPassword, setHasProxyPassword] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const [hasBotToken, setHasBotToken] = useState(false);
   const [botTokenPreview, setBotTokenPreview] = useState<string | null>(null);
@@ -55,37 +60,46 @@ export default function AccountSettingsPage() {
           setProxyHost(found.proxy_host || "");
           setProxyPort(found.proxy_port ? String(found.proxy_port) : "");
           setProxyUsername(found.proxy_username || "");
-          setProxyPassword(found.proxy_password || "");
+          setHasProxyPassword(!!found.has_proxy_password);
         }
       }),
       botTokenApi.get(accountId).then((data: { has_bot_token: boolean; bot_token_preview: string | null; business_connection_id: string | null }) => {
         setHasBotToken(data.has_bot_token);
         setBotTokenPreview(data.bot_token_preview);
         setBusinessConnectionId(data.business_connection_id || "");
-      }).catch(() => {}),
-    ]).finally(() => setLoading(false));
+      }).catch((err) => setBotError(errorMessage(err, "Could not load bot settings"))),
+    ]).catch((err) => setLoadError(errorMessage(err, "Could not load this account"))).finally(() => setLoading(false));
   }, [router, accountId]);
 
   const handleSaveProxy = async () => {
-    setProxySaving(true); setProxySuccess("");
+    setProxySuccess(""); setProxyError("");
+    const host = proxyHost.trim();
+    const port = Number(proxyPort);
+    if (!host) { setProxyError("Enter the proxy host, or use Clear to remove the proxy"); return; }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) { setProxyError("Port must be a number from 1 to 65535"); return; }
+    setProxySaving(true);
     try {
+      // A blank password keeps the saved one
       await accountsApi.updateProxy(accountId, {
-        proxy_host: proxyHost || null, proxy_port: proxyPort ? parseInt(proxyPort) : null,
-        proxy_username: proxyUsername || null, proxy_password: proxyPassword || null,
+        proxy_host: host, proxy_port: port,
+        proxy_username: proxyUsername.trim() || null, proxy_password: proxyPassword || null,
       });
+      if (proxyPassword) setHasProxyPassword(true);
+      setProxyPassword("");
       setProxySuccess("Proxy saved");
       setTimeout(() => setProxySuccess(""), 3000);
-    } catch {} finally { setProxySaving(false); }
+    } catch (err) {
+      setProxyError(errorMessage(err, "Could not save the proxy"));
+    } finally { setProxySaving(false); }
   };
 
   const handleClearProxy = async () => {
-    setProxySaving(true);
-    try {
-      await accountsApi.updateProxy(accountId, { proxy_host: null, proxy_port: null, proxy_username: null, proxy_password: null });
-      setProxyHost(""); setProxyPort(""); setProxyUsername(""); setProxyPassword("");
-      setProxySuccess("Proxy cleared");
-      setTimeout(() => setProxySuccess(""), 3000);
-    } catch {} finally { setProxySaving(false); }
+    setProxyError("");
+    await accountsApi.updateProxy(accountId, { proxy_host: null, proxy_port: null, proxy_username: null, proxy_password: null });
+    setProxyHost(""); setProxyPort(""); setProxyUsername(""); setProxyPassword("");
+    setHasProxyPassword(false);
+    setProxySuccess("Proxy cleared");
+    setTimeout(() => setProxySuccess(""), 3000);
   };
 
   const handleSaveBotToken = async () => {
@@ -118,7 +132,7 @@ export default function AccountSettingsPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950">
         <div className="text-center space-y-3">
-          <p className="text-slate-400 dark:text-white/50">Account not found</p>
+          <p className="text-slate-400 dark:text-white/50">{loadError || "Account not found"}</p>
           <Link href="/accounts"><Button variant="ghost" size="sm">Back to Accounts</Button></Link>
         </div>
       </div>
@@ -155,20 +169,20 @@ export default function AccountSettingsPage() {
           {botSuccess && <div className="text-sm text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-400/10 p-2 rounded border border-green-200 dark:border-green-400/20">{botSuccess}</div>}
 
           <div className="space-y-1">
-            <Label className="text-xs text-slate-600 dark:text-white/60">
+            <Label htmlFor="bot-token" className="text-xs text-slate-600 dark:text-white/60">
               Bot Token <span className="text-slate-400 dark:text-white/40">(from @BotFather)</span>
             </Label>
-            <Input type="password"
+            <Input id="bot-token" type="password" autoComplete="off"
               placeholder={hasBotToken ? "Enter new token to replace existing" : "e.g. 8123456789:AAFxxx..."}
               value={botToken} onChange={e => setBotToken(e.target.value)}
               className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
           </div>
 
           <div className="space-y-1">
-            <Label className="text-xs text-slate-600 dark:text-white/60">
+            <Label htmlFor="business-id" className="text-xs text-slate-600 dark:text-white/60">
               Business Connection ID <span className="text-slate-400 dark:text-white/40">(fills in automatically)</span>
             </Label>
-            <Input placeholder="Sent by your bot when you add it as a Business Bot"
+            <Input id="business-id" placeholder="Sent by your bot when you add it as a Business Bot"
               value={businessConnectionId} onChange={e => setBusinessConnectionId(e.target.value)}
               className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
           </div>
@@ -189,25 +203,27 @@ export default function AccountSettingsPage() {
           <h2 className="text-sm font-semibold text-slate-700 dark:text-white/80">SOCKS5 Proxy</h2>
           {proxySuccess && <div className="text-sm text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-400/10 p-2 rounded border border-green-200 dark:border-green-400/20">{proxySuccess}</div>}
 
+          {proxyError && <div role="alert" className="text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-2 rounded border border-red-200 dark:border-red-400/20">{proxyError}</div>}
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label className="text-xs text-slate-600 dark:text-white/60">Host</Label>
-              <Input placeholder="127.0.0.1" value={proxyHost} onChange={e => setProxyHost(e.target.value)}
+              <Label htmlFor="proxy-host" className="text-xs text-slate-600 dark:text-white/60">Host</Label>
+              <Input id="proxy-host" placeholder="127.0.0.1" value={proxyHost} onChange={e => setProxyHost(e.target.value)}
                 className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs text-slate-600 dark:text-white/60">Port</Label>
-              <Input type="number" placeholder="1080" value={proxyPort} onChange={e => setProxyPort(e.target.value)}
+              <Label htmlFor="proxy-port" className="text-xs text-slate-600 dark:text-white/60">Port</Label>
+              <Input id="proxy-port" type="number" placeholder="1080" value={proxyPort} onChange={e => setProxyPort(e.target.value)}
                 className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs text-slate-600 dark:text-white/60">Username (optional)</Label>
-              <Input placeholder="user" value={proxyUsername} onChange={e => setProxyUsername(e.target.value)}
+              <Label htmlFor="proxy-user" className="text-xs text-slate-600 dark:text-white/60">Username (optional)</Label>
+              <Input id="proxy-user" placeholder="user" value={proxyUsername} onChange={e => setProxyUsername(e.target.value)}
                 className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs text-slate-600 dark:text-white/60">Password (optional)</Label>
-              <Input type="password" placeholder="pass" value={proxyPassword} onChange={e => setProxyPassword(e.target.value)}
+              <Label htmlFor="proxy-pass" className="text-xs text-slate-600 dark:text-white/60">Password (optional)</Label>
+              <Input id="proxy-pass" type="password" autoComplete="new-password" placeholder={hasProxyPassword ? "Saved. Leave blank to keep it" : "pass"} value={proxyPassword} onChange={e => setProxyPassword(e.target.value)}
                 className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
             </div>
           </div>
@@ -218,8 +234,16 @@ export default function AccountSettingsPage() {
               {proxySaving ? "Saving..." : "Save Proxy"}
             </Button>
             <Button size="sm" variant="ghost" className="text-slate-400 dark:text-white/40 hover:text-slate-600 dark:hover:text-white"
-              onClick={handleClearProxy} disabled={proxySaving}>Clear</Button>
+              onClick={() => setConfirmClear(true)} disabled={proxySaving}>Clear</Button>
           </div>
+          <ConfirmDialog
+            open={confirmClear}
+            title="Remove the proxy?"
+            description="This account will connect to Telegram directly, and the saved proxy login is deleted."
+            confirmLabel="Remove proxy"
+            onConfirm={handleClearProxy}
+            onClose={() => setConfirmClear(false)}
+          />
         </div>
       </div>
     </div>

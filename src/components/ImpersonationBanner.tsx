@@ -22,10 +22,10 @@ export function ImpersonationBanner() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-full bg-[#f68c50] px-4 py-2 text-sm font-medium text-[#051230] shadow-lg"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[60] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-primary py-1.5 pl-4 pr-1.5 text-sm font-medium text-primary-foreground shadow-float md:bottom-4"
     >
-      <span>Admin view: you are acting as {name}</span>
-      <button onClick={exit} className="rounded-full bg-[#051230] px-3 py-1 text-xs text-white hover:opacity-90">
+      <span className="truncate">Admin view: you are acting as {name}</span>
+      <button onClick={exit} className="min-h-9 rounded-full bg-indigo px-4 text-paper hover:bg-indigo-card">
         Exit
       </button>
     </div>

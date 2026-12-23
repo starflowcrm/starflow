@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { Check, ImageIcon, Lock, Star } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Loading, Notice } from "@/components/ui/states";
+import { cn } from "@/lib/utils";
 
 export interface Message {
   id: number;
@@ -32,47 +36,48 @@ function parseLockedMedia(text: string): { stars: number; caption: string; unloc
   return null;
 }
 
-function LockedMediaBubble({ locked, isOutgoing, timestamp }: { locked: NonNullable<ReturnType<typeof parseLockedMedia>>; isOutgoing: boolean; timestamp: string }) {
+function formatDay(dateStr: string) {
+  const d = new Date(dateStr);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    ...(d.getFullYear() !== today.getFullYear() && { year: "numeric" }),
+  });
+}
+
+function Meta({ msg }: { msg: Message }) {
   return (
-    <div className={`max-w-[75%] rounded-2xl overflow-hidden ${
-      isOutgoing
-        ? "bg-gradient-to-br from-blue-600 to-indigo-600 rounded-br-md shadow-lg shadow-blue-500/20"
-        : "bg-white/70 dark:bg-white/10 backdrop-blur-xl border border-slate-200/50 dark:border-white/10 rounded-bl-md"
-    }`}>
-      <div className="relative w-64 h-40 bg-black/20 dark:bg-black/40 flex items-center justify-center">
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-400/50 to-slate-600/50 dark:from-gray-700 dark:to-gray-900 opacity-80" />
-        {locked.unlocked ? (
-          <div className="relative z-10 flex flex-col items-center gap-1">
-            <span className="text-3xl">🖼️</span>
-            <span className="text-xs text-white/70">Media unlocked in Telegram</span>
-          </div>
-        ) : (
-          <div className="relative z-10 flex flex-col items-center gap-1">
-            <span className="text-3xl">🔒</span>
-            <span className="text-xs text-white/70">Locked media</span>
-          </div>
-        )}
-        {locked.unlocked && (
-          <div className="absolute top-2 right-2 z-20 bg-green-500 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
-            <span>✓</span>
-            <span>Unlocked &bull; {locked.stars}⭐</span>
-          </div>
-        )}
-        {!locked.unlocked && (
-          <div className="absolute top-2 right-2 z-20 bg-black/60 backdrop-blur-sm text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
-            <span>🔒</span>
-            <span>{locked.stars}⭐ to unlock</span>
-          </div>
-        )}
+    <div className="mt-1 flex items-center justify-end gap-1 text-xs tabular-nums opacity-75">
+      {formatTimestamp(msg.timestamp)}
+      {msg.is_outgoing && <Check role="img" aria-label="Sent" className="h-3.5 w-3.5" />}
+    </div>
+  );
+}
+
+const bubbleClass = (outgoing: boolean) =>
+  outgoing ? "rounded-br-md bg-bubble text-bubble-foreground" : "rounded-bl-md border bg-card text-card-foreground";
+
+function LockedMediaBubble({ locked, msg }: { locked: NonNullable<ReturnType<typeof parseLockedMedia>>; msg: Message }) {
+  const Icon = locked.unlocked ? ImageIcon : Lock;
+  return (
+    <div className={cn("w-64 max-w-[85%] overflow-hidden rounded-xl", bubbleClass(msg.is_outgoing))}>
+      <div className="flex h-32 flex-col items-center justify-center gap-2 bg-indigo text-paper">
+        <Icon className="h-6 w-6 text-apricot" />
+        <span className="text-xs">{locked.unlocked ? "Media unlocked in Telegram" : "Locked media"}</span>
       </div>
-      <div className="px-3 py-2">
-        <div className={`text-sm font-medium ${isOutgoing ? "text-white" : "text-slate-900 dark:text-white"}`}>
-          {locked.unlocked ? `[Paid Media • ${locked.stars} ⭐]` : `[Locked Media • ${locked.stars} ⭐]`}
-          {locked.caption && <span className={`font-normal ml-1 ${isOutgoing ? "text-white/80" : "text-slate-600 dark:text-white/80"}`}>{locked.caption}</span>}
+      <div className="px-3.5 py-2.5">
+        <div className={cn("flex items-center gap-1.5 font-semibold", locked.unlocked && "text-success")}>
+          <Star className="h-4 w-4 fill-current" />
+          {locked.unlocked ? `Unlocked for ${locked.stars} Stars` : `${locked.stars} Stars to unlock`}
         </div>
-        <div className={`text-[10px] mt-1 ${isOutgoing ? "text-blue-200" : "text-slate-400 dark:text-white/40"}`}>
-          {formatTimestamp(timestamp)}
-        </div>
+        {locked.caption && <div className="mt-1 whitespace-pre-wrap break-words">{locked.caption}</div>}
+        <Meta msg={msg} />
       </div>
     </div>
   );
@@ -133,70 +138,46 @@ export function MessageThread({
   }, [loading]);
 
   return (
-    <ScrollArea ref={scrollRef} onScroll={handleScroll} className="flex-1 p-4">
-      <div className="space-y-3 max-w-3xl mx-auto">
-        {loading && (
-          <div className="text-center text-slate-400 dark:text-white/40 py-12 text-sm animate-pulse">
-            Loading messages...
-          </div>
-        )}
-        {error && (
-          <div role="alert" className="text-center text-red-500 dark:text-red-400 py-4 text-sm">
-            {error}{" "}
-            <button onClick={onRetry} className="underline">Try again</button>
-          </div>
-        )}
+    <ScrollArea ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-x-hidden overscroll-contain px-3 py-4 md:px-6">
+      <div className="mx-auto max-w-3xl">
+        {loading && <Loading>Loading messages...</Loading>}
+        {error && <Notice onRetry={onRetry} className="mb-4">{error}</Notice>}
         {!loading && !error && messages.length === 0 && (
-          <div className="text-center text-slate-400 dark:text-white/40 py-12 text-sm">
+          <div className="py-12 text-center text-muted-foreground">
             No messages in this conversation
           </div>
         )}
         {hasOlder && (
           <div className="text-center">
-            <button
-              onClick={onLoadOlder}
-              disabled={loadingOlder}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
-            >
+            <Button variant="outline" size="sm" onClick={onLoadOlder} disabled={loadingOlder}>
               {loadingOlder ? "Loading..." : "Load older messages"}
-            </button>
+            </Button>
           </div>
         )}
-        {messages.map((msg) => {
+        {messages.map((msg, i) => {
           const locked = parseLockedMedia(msg.text);
+          const prev = messages[i - 1];
+          const newDay = !prev || new Date(prev.timestamp).toDateString() !== new Date(msg.timestamp).toDateString();
+          const grouped = !newDay && prev.is_outgoing === msg.is_outgoing;
           return (
-            <div
-              key={msg.id}
-              className={`flex ${msg.is_outgoing ? "justify-end" : "justify-start"}`}
-            >
-              {locked ? (
-                <LockedMediaBubble locked={locked} isOutgoing={msg.is_outgoing} timestamp={msg.timestamp} />
-              ) : (
-                <div
-                  className={`max-w-[75%] rounded-2xl px-4 py-2.5 transition-all ${
-                    msg.is_outgoing
-                      ? "bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-br-md shadow-lg shadow-blue-500/20"
-                      : "bg-white/70 dark:bg-white/10 backdrop-blur-xl text-slate-900 dark:text-white rounded-bl-md border border-slate-200/50 dark:border-white/10"
-                  }`}
-                >
-                  {!msg.is_outgoing && (
-                    <div className="text-[11px] text-blue-600 dark:text-blue-400 font-medium mb-0.5">
-                      {msg.sender_name || peerName}
-                    </div>
-                  )}
-                  <div className="text-sm whitespace-pre-wrap break-words">
-                    {msg.text}
-                  </div>
-                  <div
-                    className={`text-[10px] mt-1 ${
-                      msg.is_outgoing ? "text-blue-200" : "text-slate-400 dark:text-white/40"
-                    }`}
-                  >
-                    {formatTimestamp(msg.timestamp)}
-                  </div>
-                </div>
+            <Fragment key={msg.id}>
+              {newDay && (
+                <div className="my-5 text-center text-xs font-medium text-muted-foreground">{formatDay(msg.timestamp)}</div>
               )}
-            </div>
+              <div className={cn("flex", grouped ? "mt-1" : "mt-3", msg.is_outgoing ? "justify-end" : "justify-start")}>
+                {locked ? (
+                  <LockedMediaBubble locked={locked} msg={msg} />
+                ) : (
+                  <div className={cn("max-w-[85%] rounded-xl px-3.5 py-2.5 md:max-w-[70%]", bubbleClass(msg.is_outgoing))}>
+                    {!msg.is_outgoing && !grouped && (
+                      <div className="mb-0.5 text-xs font-medium text-info">{msg.sender_name || peerName}</div>
+                    )}
+                    <div className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed">{msg.text}</div>
+                    <Meta msg={msg} />
+                  </div>
+                )}
+              </div>
+            </Fragment>
           );
         })}
       </div>

@@ -1,0 +1,262 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import {
+  ChevronLeft,
+  CreditCard,
+  HelpCircle,
+  LogOut,
+  MessageCircle,
+  Moon,
+  MoreHorizontal,
+  Images,
+  Smartphone,
+  Sun,
+  Users,
+} from "lucide-react";
+import { Logo, LogoMark } from "@/components/Logo";
+import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SideNav, TabBar, tabClass, type NavItem } from "@/components/shell/NavLinks";
+import { InstallHint } from "@/components/shell/InstallHint";
+import { clearAuth, getAuthData, type AuthData } from "@/lib/api";
+import { starflowWS, type WSStatus } from "@/lib/ws";
+import { cn } from "@/lib/utils";
+
+function useNavItems(role: AuthData["role"] | undefined) {
+  const pathname = usePathname();
+  const inVault = pathname === "/vault" || /^\/accounts\/[^/]+\/vault/.test(pathname);
+  const item = (href: string, label: string, icon: NavItem["icon"], active = pathname.startsWith(href)) => ({
+    href, label, icon, active,
+  });
+
+  const inbox = item("/inbox", "Inbox", MessageCircle);
+  const help = item("/docs/bot-setup", "Help", HelpCircle);
+  if (role !== "agency") return { all: [inbox, help], tabs: [inbox, help], more: [] };
+
+  const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
+  const vault = item("/vault", "Vault", Images, inVault);
+  const chatters = item("/chatters", "Chatters", Users);
+  const billing = item("/billing", "Billing", CreditCard);
+  return {
+    all: [inbox, accounts, vault, chatters, billing, help],
+    tabs: [inbox, accounts, vault, chatters],
+    more: [billing, help],
+  };
+}
+
+const STATUS_TEXT: Record<WSStatus, string> = {
+  online: "Connected",
+  connecting: "Connecting...",
+  offline: "Offline, reconnecting...",
+};
+
+function ConnectionStatus({ className }: { className?: string }) {
+  const [status, setStatus] = useState<WSStatus>("connecting");
+
+  useEffect(() => {
+    setStatus(starflowWS.status);
+    return starflowWS.on("status", (data) => setStatus(data.status as WSStatus));
+  }, []);
+
+  return (
+    <span role="status" title={STATUS_TEXT[status]} className={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}>
+      <span className={cn("h-2 w-2 shrink-0 rounded-full", status === "online" ? "bg-success" : "animate-pulse bg-primary")} />
+      <span className="max-lg:max-md:inline md:max-lg:sr-only">{STATUS_TEXT[status]}</span>
+    </span>
+  );
+}
+
+export function ThemeToggle({ withLabel }: { withLabel?: boolean }) {
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const dark = !mounted || theme === "dark";
+
+  return (
+    <Button
+      variant="ghost"
+      size={withLabel ? "default" : "icon"}
+      className={cn(withLabel && "w-full justify-start gap-3 px-3")}
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      aria-label="Toggle theme"
+    >
+      {dark ? <Sun /> : <Moon />}
+      {withLabel && (dark ? "Light theme" : "Dark theme")}
+    </Button>
+  );
+}
+
+/** Keeps a full screen page exactly as tall as the space above the on-screen keyboard (iOS). */
+function useKeyboardHeight(enabled: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = ref.current;
+    if (!enabled || !vv || !el) return;
+    const update = () => {
+      const keyboard = window.innerHeight - vv.height > 120 && vv.scale === 1;
+      el.style.height = keyboard ? `${vv.height}px` : "";
+      el.toggleAttribute("data-keyboard", keyboard);
+      if (keyboard) window.scrollTo(0, 0);
+    };
+    vv.addEventListener("resize", update);
+    return () => vv.removeEventListener("resize", update);
+  }, [enabled]);
+  return ref;
+}
+
+/**
+ * The frame around every signed-in screen: sidebar on desktop, title bar and
+ * bottom tabs on phones.
+ */
+export function AppShell({
+  title,
+  description,
+  back,
+  actions,
+  live,
+  fill,
+  immersive,
+  children,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  back?: { href: string; label: string };
+  actions?: React.ReactNode;
+  /** The page keeps a live connection open, so show its state */
+  live?: boolean;
+  /** The page manages its own scrolling (inbox) */
+  fill?: boolean;
+  /** Phones only: hide the title bar and tabs (open conversation) */
+  immersive?: boolean;
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [auth, setAuth] = useState<AuthData | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const nav = useNavItems(auth?.role);
+  const frameRef = useKeyboardHeight(!!fill);
+
+  useEffect(() => setAuth(getAuthData()), []);
+
+  const logout = () => {
+    clearAuth();
+    starflowWS.disconnect();
+    router.push("/login");
+  };
+
+  const roleLabel = auth?.role === "chatter" ? "Chatter" : "Agency";
+
+  return (
+    <div ref={frameRef} className={cn("group/shell flex", fill ? "fixed inset-x-0 top-0 h-app overflow-hidden overscroll-none" : "min-h-app")}>
+      <aside className={cn("hidden w-[68px] shrink-0 flex-col border-r bg-sidebar pb-3 md:flex lg:w-60", !fill && "sticky top-0 h-app")}>
+        <Link href="/inbox" aria-label="Starflow inbox" className="mx-3 my-4 flex h-10 items-center rounded-lg px-1.5 max-lg:justify-center max-lg:px-0">
+          <LogoMark className="lg:hidden" />
+          <Logo className="max-lg:hidden" />
+        </Link>
+        <SideNav items={nav.all} label="Main" />
+        <div className="space-y-1 px-3">
+          {live && <ConnectionStatus className="px-3 py-2 max-lg:justify-center" />}
+          <div className="flex items-center gap-1 max-lg:flex-col lg:hidden">
+            <ThemeToggle />
+            <Button variant="ghost" size="icon" onClick={logout} aria-label="Log out" title="Log out"><LogOut /></Button>
+          </div>
+          <div className="hidden items-center gap-2.5 border-t px-1 pt-3 lg:flex">
+            <Avatar name={auth?.name} className="h-9 w-9" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{auth?.name}</div>
+              <div className="text-xs text-muted-foreground">{auth && roleLabel}</div>
+            </div>
+            <ThemeToggle />
+            <Button variant="ghost" size="icon" className="-ml-2" onClick={logout} aria-label="Log out" title="Log out"><LogOut /></Button>
+          </div>
+        </div>
+      </aside>
+
+      <div className={cn("flex min-w-0 flex-1 flex-col", !immersive && "max-md:pb-tabbar", fill && "min-h-0")}>
+        <header
+          className={cn(
+            "z-30 border-b bg-sidebar pt-safe md:hidden",
+            fill ? "shrink-0" : "sticky top-0",
+            immersive && "hidden"
+          )}
+        >
+          <div className="flex h-14 items-center gap-1 px-2">
+            {back ? (
+              <Link href={back.href} aria-label={`Back to ${back.label}`} className="flex h-11 w-11 items-center justify-center rounded-lg">
+                <ChevronLeft className="h-5 w-5" />
+              </Link>
+            ) : (
+              <LogoMark className="mx-2 h-7 w-7" />
+            )}
+            <div className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{title}</div>
+            {live && <ConnectionStatus className="pr-2" />}
+          </div>
+        </header>
+
+        {fill ? (
+          children
+        ) : (
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 md:px-8 md:py-8">
+            <InstallHint />
+            {back && (
+              <Link href={back.href} className="mb-3 hidden items-center gap-1 text-muted-foreground hover:text-foreground md:inline-flex">
+                <ChevronLeft className="h-4 w-4" />
+                {back.label}
+              </Link>
+            )}
+            <div className={cn("mb-6 flex flex-wrap items-end justify-between gap-4", !description && !actions && "max-md:hidden")}>
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold max-md:sr-only">{title}</h1>
+                {description && <p className="mt-1 max-w-prose text-muted-foreground">{description}</p>}
+              </div>
+              {actions && <div className="flex flex-wrap gap-2 max-md:w-full max-md:[&>*]:flex-1">{actions}</div>}
+            </div>
+            {children}
+          </main>
+        )}
+      </div>
+
+      {!immersive && (
+        <TabBar items={nav.tabs} label="Main">
+          <button type="button" onClick={() => setMoreOpen(true)} aria-haspopup="dialog" className={tabClass(nav.more.some((i) => i.active))}>
+            <MoreHorizontal className="h-[22px] w-[22px]" />
+            More
+          </button>
+        </TabBar>
+      )}
+
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{auth?.name ?? "Your account"}</DialogTitle>
+            <p className="text-muted-foreground">{auth && roleLabel}</p>
+          </DialogHeader>
+          <div className="mt-4 space-y-1">
+            {nav.more.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMoreOpen(false)}
+                className="flex h-11 items-center gap-3 rounded-lg px-3 font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </Link>
+            ))}
+            <ThemeToggle withLabel />
+            <Button variant="ghost" className="w-full justify-start gap-3 px-3" onClick={logout}>
+              <LogOut />
+              Log out
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -50,15 +50,15 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-      <DialogContent className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-white/10 sm:max-w-md shadow-2xl space-y-4">
+      <DialogContent className="space-y-4 md:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-slate-900 dark:text-white">{title}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {error && <div role="alert" className="text-sm text-red-500 dark:text-red-400">{error}</div>}
+        {error && <div role="alert" className="text-sm text-destructive">{error}</div>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
-          <Button className="bg-red-600 text-white hover:bg-red-500" onClick={confirm} disabled={busy}>
+          <Button variant="destructive" onClick={confirm} disabled={busy}>
             {busy ? "Working..." : confirmLabel}
           </Button>
         </div>

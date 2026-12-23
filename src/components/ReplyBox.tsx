@@ -1,13 +1,18 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { Loader2, Lock, SendHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
+import { Notice } from "@/components/ui/states";
 
 export function ReplyBox({
   onSend,
+  onSendLocked,
   disabled,
 }: {
   onSend: (text: string) => Promise<void>;
+  onSendLocked: () => void;
   disabled?: boolean;
 }) {
   const [text, setText] = useState("");
@@ -15,8 +20,9 @@ export function ReplyBox({
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // On touch screens this would open the keyboard over the chat
   useEffect(() => {
-    inputRef.current?.focus();
+    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   }, []);
 
   // Grow with the text, up to about six lines
@@ -52,29 +58,31 @@ export function ReplyBox({
   };
 
   return (
-    <div className="flex flex-col gap-1 p-3 bg-transparent">
-      {error && (
-        <div role="alert" className="text-xs text-red-400 px-1">{error}</div>
-      )}
-      <div className="flex items-end gap-2">
-      <textarea
-        ref={inputRef}
-        rows={1}
-        aria-label="Message"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={handleKeyDown}
-        placeholder="Type a message..."
-        disabled={disabled || sending}
-        className="flex-1 resize-none bg-white/50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 backdrop-blur-sm rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 outline-none focus:border-blue-400 dark:focus:border-blue-500/50 focus:ring-1 focus:ring-blue-400/20 dark:focus:ring-blue-500/20 disabled:opacity-50 transition-all"
-      />
-      <Button
-        onClick={send}
-        disabled={!text.trim() || sending || disabled}
-        className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 px-6 shadow-lg shadow-blue-500/20"
-      >
-        {sending ? "..." : "Send"}
-      </Button>
+    <div className="shrink-0 border-t bg-sidebar px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] group-data-[keyboard]/shell:pb-2 md:px-4 md:pb-3 md:pt-3">
+      <div className="mx-auto max-w-3xl">
+        {error && <Notice onRetry={send} className="mb-2">Not sent: {error}</Notice>}
+        <div className="flex items-end gap-1.5">
+          <Button variant="ghost" className="h-11 px-3 text-brand" onClick={onSendLocked} aria-label="Send locked media">
+            <Lock />
+            <span className="max-md:hidden">Send locked</span>
+          </Button>
+          <Textarea
+            ref={inputRef}
+            rows={1}
+            aria-label="Message"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a message..."
+            enterKeyHint="send"
+            disabled={disabled || sending}
+            className="min-h-11 flex-1 resize-none"
+          />
+          <Button onClick={send} disabled={!text.trim() || sending || disabled} aria-label={sending ? "Sending" : "Send"} className="h-11 max-md:w-11 max-md:px-0">
+            {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
+            <span className="max-md:hidden">Send</span>
+          </Button>
+        </div>
       </div>
     </div>
   );

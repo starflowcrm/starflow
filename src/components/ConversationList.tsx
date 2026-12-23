@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { Settings } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { EmptyState } from "@/components/ui/states";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface Conversation {
   id: number;
@@ -10,6 +15,7 @@ export interface Conversation {
   peer_name: string;
   peer_username: string | null;
   last_message_at: string | null;
+  last_message_text?: string | null;
   assigned_chatter_id: number | null;
   status: string;
   unread_count: number;
@@ -21,25 +27,6 @@ export interface AccountInfo {
   display_name: string | null;
   username: string | null;
   session_status?: string | null;
-}
-
-const ACCOUNT_COLORS = [
-  "#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
-  "#ec4899", "#14b8a6", "#f97316", "#6366f1", "#84cc16",
-];
-
-function getAccountColor(id: number) {
-  return ACCOUNT_COLORS[id % ACCOUNT_COLORS.length];
-}
-
-function getInitials(name: string | null, fallback: string): string {
-  const str = name || fallback;
-  return str
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
 }
 
 function formatTime(dateStr: string | null) {
@@ -55,6 +42,32 @@ function formatTime(dateStr: string | null) {
   }
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
+
+/** One-line preview; locked media is stored as "[Locked Media - 100 ...] caption". */
+function preview(conv: Conversation): string {
+  const text = conv.last_message_text?.trim();
+  if (!text) return conv.peer_username ? `@${conv.peer_username}` : "No messages yet";
+  const media = text.match(/^\[(Paid|Locked) Media[^\]]*\]\s*/i);
+  if (!media) return text;
+  const label = media[1].toLowerCase() === "paid" ? "Unlocked media" : "Locked media";
+  const caption = text.slice(media[0].length);
+  return caption ? `${label}: ${caption}` : label;
+}
+
+function UnreadBadge({ count, className }: { count: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-label={`${count} unread`}
+      className={cn("flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground", className)}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+const isDown = (acc: AccountInfo) => !!acc.session_status && acc.session_status !== "connected";
+const accountName = (acc: AccountInfo) => acc.display_name || acc.phone;
 
 /* Account Switcher */
 export function AccountSwitcher({
@@ -72,80 +85,64 @@ export function AccountSwitcher({
 }) {
   if (accounts.length === 0) {
     return (
-      <div className="px-3 py-4 text-center text-xs text-slate-400 dark:text-white/40">
+      <div className="px-4 py-4 text-muted-foreground">
         {canManage ? "No accounts connected" : "No accounts assigned to you yet"}
       </div>
     );
   }
 
+  const selected = accounts.find((a) => a.id === selectedAccountId);
+
   return (
-    <div className="p-2 space-y-1">
-      {accounts.map((acc) => {
-        const isActive = selectedAccountId === acc.id;
-        const color = getAccountColor(acc.id);
-        const initials = getInitials(acc.display_name, acc.phone);
-        const counts = conversationCounts.get(acc.id);
-        const unread = counts?.unread ?? 0;
-        const isDown = !!acc.session_status && acc.session_status !== "connected";
-
-        return (
-          <div
-            key={acc.id}
-            className={`w-full flex items-center gap-3 px-3 rounded-lg transition-all ${
-              isActive
-                ? "bg-black/5 dark:bg-white/10"
-                : "hover:bg-black/[0.03] dark:hover:bg-white/5"
-            }`}
-          >
-            <button
-              onClick={() => onSelect(acc.id)}
-              aria-pressed={isActive}
-              className="flex min-w-0 flex-1 items-center gap-3 py-2.5"
-            >
-            <div
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 relative"
-              style={{ backgroundColor: color }}
-            >
-              {initials}
-              {isActive && (
-                <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 ${isDown ? "bg-red-500" : "bg-green-500"} border-2 border-white dark:border-slate-950 rounded-full`} />
-              )}
+    <div>
+      {accounts.length > 1 && (
+        <div className="flex gap-1 overflow-x-auto overscroll-x-contain px-2 pt-2">
+          {accounts.map((acc) => {
+            const active = acc.id === selectedAccountId;
+            return (
+              <button
+                key={acc.id}
+                type="button"
+                onClick={() => onSelect(acc.id)}
+                aria-pressed={active}
+                className={cn(
+                  "flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-lg px-1 py-2 text-xs transition-colors",
+                  active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"
+                )}
+              >
+                <span className="relative">
+                  <Avatar name={acc.display_name} fallback={acc.phone} accountId={acc.id} />
+                  <UnreadBadge count={conversationCounts.get(acc.id)?.unread ?? 0} className="absolute -right-3.5 -top-1.5 ring-2 ring-card" />
+                  {isDown(acc) && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-destructive ring-2 ring-card" />}
+                </span>
+                <span className="w-full truncate text-center">{accountName(acc)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {selected && (
+        <div className="flex min-h-14 items-center gap-2 py-1 pl-4 pr-2">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">{accountName(selected)}</div>
+            <div className={cn("truncate text-xs", isDown(selected) ? "text-destructive" : "text-muted-foreground")}>
+              {isDown(selected)
+                ? canManage ? "Disconnected, reconnect it in Accounts" : "Disconnected"
+                : selected.username ? `@${selected.username}` : selected.phone}
             </div>
-
-            <div className="min-w-0 flex-1 text-left">
-              <div className={`text-sm font-medium truncate ${isActive ? "text-slate-900 dark:text-white" : "text-slate-600 dark:text-white/70"}`}>
-                {acc.display_name || acc.phone}
-              </div>
-              {isDown ? (
-                <div className="text-[11px] text-red-500 dark:text-red-400 truncate">
-                  {canManage ? "Disconnected, reconnect it in Accounts" : "Disconnected"}
-                </div>
-              ) : (acc.username || acc.phone) && (
-                <div className="text-[11px] text-slate-400 dark:text-white/40 truncate">
-                  {acc.username ? `@${acc.username}` : acc.phone}
-                </div>
-              )}
-            </div>
-
-            {unread > 0 && (
-              <span className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center flex-shrink-0">
-                {unread}
-              </span>
-            )}
-
-            </button>
-
-            {canManage && <Link
-              href={`/accounts/${acc.id}`}
-              className="text-slate-300 dark:text-white/30 hover:text-slate-500 dark:hover:text-white/70 flex-shrink-0 text-sm"
-              title="Account settings"
-              aria-label={`Settings for ${acc.display_name || acc.phone}`}
-            >
-              &#9881;&#65039;
-            </Link>}
           </div>
-        );
-      })}
+          {canManage && (
+            <Link
+              href={`/accounts/${selected.id}`}
+              title="Account settings"
+              aria-label={`Settings for ${accountName(selected)}`}
+              className={buttonVariants({ variant: "ghost", size: "icon" })}
+            >
+              <Settings />
+            </Link>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -160,62 +157,50 @@ export function ConversationList({
   selectedId: number | null;
   onSelect: (conv: Conversation) => void;
 }) {
+  if (conversations.length === 0) {
+    return (
+      <EmptyState title="No conversations yet" className="py-10">
+        Chats show up here as soon as a fan writes to this account.
+      </EmptyState>
+    );
+  }
+
   return (
-    <ScrollArea className="h-full">
-      <div className="space-y-0.5 p-2">
-        {conversations.length === 0 && (
-          <div className="text-center text-slate-400 dark:text-white/40 py-8 text-sm">
-            No conversations yet
-          </div>
-        )}
+    <ScrollArea className="min-h-0 flex-1 overscroll-contain">
+      <ul className="p-2">
         {conversations.map((conv) => {
-          const isSelected = selectedId === conv.id;
-          const initials = getInitials(conv.peer_name, "?");
+          const selected = selectedId === conv.id;
+          const unread = conv.unread_count > 0;
 
           return (
-            <button
-              key={conv.id}
-              onClick={() => onSelect(conv)}
-              className={`w-full flex items-center gap-3 p-3 rounded-lg transition-all ${
-                isSelected
-                  ? "bg-blue-500/10 dark:bg-blue-600/20 border border-blue-500/20 dark:border-blue-500/20"
-                  : "hover:bg-black/[0.03] dark:hover:bg-white/5 border border-transparent"
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-white/10 flex items-center justify-center text-slate-500 dark:text-white/60 text-sm font-medium flex-shrink-0">
-                {initials}
-              </div>
-
-              <div className="min-w-0 flex-1 text-left">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-sm font-medium truncate ${isSelected ? "text-slate-900 dark:text-white" : "text-slate-700 dark:text-white/90"}`}>
-                    {conv.peer_name || "Unknown"}
+            <li key={conv.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(conv)}
+                aria-current={selected ? "true" : undefined}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
+                  selected ? "bg-accent text-accent-foreground" : "hover:bg-accent/60"
+                )}
+              >
+                <Avatar name={conv.peer_name} className="h-11 w-11" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className={cn("truncate", unread ? "font-semibold" : "font-medium")}>{conv.peer_name || "Unknown"}</span>
+                    <span className={cn("shrink-0 text-xs tabular-nums", unread ? "text-brand" : "text-muted-foreground")}>
+                      {formatTime(conv.last_message_at)}
+                    </span>
                   </span>
-                  <span className="text-[11px] text-slate-400 dark:text-white/40 flex-shrink-0">
-                    {formatTime(conv.last_message_at)}
+                  <span className="mt-0.5 flex items-center justify-between gap-2">
+                    <span className={cn("truncate", unread ? "text-foreground" : "text-muted-foreground")}>{preview(conv)}</span>
+                    <UnreadBadge count={conv.unread_count} />
                   </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 mt-0.5">
-                  {conv.peer_username ? (
-                    <span className="text-xs text-slate-400 dark:text-white/40 truncate">
-                      @{conv.peer_username}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-400 dark:text-white/40 truncate">
-                      &nbsp;
-                    </span>
-                  )}
-                  {conv.unread_count > 0 && (
-                    <span className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center flex-shrink-0">
-                      {conv.unread_count}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </button>
+                </span>
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </ScrollArea>
   );
 }

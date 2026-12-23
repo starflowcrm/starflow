@@ -4,12 +4,10 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Film, ImageIcon, Lock } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Loading, Notice } from "@/components/ui/states";
+import { cn } from "@/lib/utils";
 import { messagesApi, vaultApi, getAuthData, errorMessage } from "@/lib/api";
 
 interface VaultItem {
@@ -114,80 +112,86 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
 
   return (
     <Dialog open={open} onOpenChange={v => { onOpenChange(v); reset(); }}>
-      <DialogContent className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl border border-slate-200/70 dark:border-white/10 sm:max-w-md shadow-2xl">
+      <DialogContent className="space-y-5 md:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-slate-900 dark:text-white">Send Locked Media</DialogTitle>
+          <DialogTitle>Send locked media</DialogTitle>
+          <DialogDescription>The fan pays in Telegram Stars to unlock it.</DialogDescription>
         </DialogHeader>
 
-        {/* Tab switcher */}
-        <div className="flex gap-1 bg-slate-100 dark:bg-white/5 p-1 rounded-lg">
-          <button type="button" onClick={() => setTab("upload")}
-            className={`flex-1 text-sm py-1.5 rounded-md transition-colors ${tab === "upload" ? "bg-white dark:bg-white/10 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-white/40 hover:text-slate-700 dark:hover:text-white/70"}`}>
-            Upload New
-          </button>
-          <button type="button" onClick={() => setTab("vault")}
-            className={`flex-1 text-sm py-1.5 rounded-md transition-colors ${tab === "vault" ? "bg-white dark:bg-white/10 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-white/40 hover:text-slate-700 dark:hover:text-white/70"}`}>
-            From Vault
-          </button>
+        <div className="flex gap-1 rounded-lg bg-muted p-1">
+          {(["upload", "vault"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              aria-pressed={tab === key}
+              className={cn(
+                "min-h-10 flex-1 rounded-md font-medium transition-colors max-md:min-h-11",
+                tab === key ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {key === "upload" ? "Upload new" : "From vault"}
+            </button>
+          ))}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <div className="text-sm text-red-500 dark:text-red-400 bg-red-100 dark:bg-red-400/10 p-3 rounded-lg border border-red-200 dark:border-red-400/20">{error}</div>}
+          {error && <Notice>{error}</Notice>}
 
           {tab === "upload" ? (
-            <div className="space-y-2">
-              <Label htmlFor="locked-file" className="text-xs text-slate-600 dark:text-white/60">Photo or Video</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="locked-file">Photo or video</Label>
               <Input id="locked-file" ref={fileRef} type="file" accept="image/*,video/*"
-                onChange={e => setFile(e.target.files?.[0] || null)}
-                className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
-              {file && <p className="text-xs text-slate-400 dark:text-white/40">{file.name} ({mediaType}), {(file.size / 1024 / 1024).toFixed(1)} MB</p>}
+                onChange={e => setFile(e.target.files?.[0] || null)} />
+              {file && <p className="break-words text-xs text-muted-foreground">{file.name} ({mediaType}), {(file.size / 1024 / 1024).toFixed(1)} MB</p>}
             </div>
           ) : (
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-slate-600 dark:text-white/60">Select from Vault</p>
+            <div className="space-y-1.5">
+              <p className="font-medium">Pick from your vault</p>
               {vaultLoading ? (
-                <p className="text-xs text-slate-400 dark:text-white/40 py-4 text-center">Loading vault...</p>
+                <Loading className="py-6">Loading vault...</Loading>
               ) : vaultError ? (
-                <p role="alert" className="text-xs text-red-500 dark:text-red-400 py-4 text-center">
-                  {vaultError}{" "}
-                  <button type="button" onClick={loadVault} className="underline">Try again</button>
-                </p>
+                <Notice onRetry={loadVault}>{vaultError}</Notice>
               ) : vaultItems.length === 0 ? (
-                <p className="text-xs text-slate-400 dark:text-white/40 py-4 text-center">
-                  Vault is empty. {getAuthData()?.role !== "agency" ? "Ask your agency to add items" : conversationAccountId ? <a href={`/accounts/${conversationAccountId}/vault`} className="text-blue-500 dark:text-blue-400 underline">Upload items</a> : "Upload items"}{getAuthData()?.role === "agency" && " first"}.
+                <p className="py-4 text-center text-muted-foreground">
+                  The vault is empty. {getAuthData()?.role !== "agency" ? "Ask your agency to add items" : conversationAccountId ? <a href={`/accounts/${conversationAccountId}/vault`} className="font-medium text-brand underline underline-offset-2">Upload items</a> : "Upload items"}{getAuthData()?.role === "agency" && " first"}.
                 </p>
               ) : (
-                <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto">
-                  {vaultItems.map(item => (
-                    <button key={item.id} type="button"
-                      onClick={() => { setSelectedVaultItem(item); setStarCount(String(item.default_star_price)); }}
-                      className={`bg-white/50 dark:bg-white/5 border rounded-lg p-2 text-center transition-all ${selectedVaultItem?.id === item.id ? "border-blue-500 bg-blue-50 dark:bg-blue-500/10" : "border-slate-200/70 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/30"}`}>
-                      <div className="text-2xl">{item.media_type === "video" ? "🎬" : "📷"}</div>
-                      <p className="text-[9px] text-slate-500 dark:text-white/60 truncate mt-1">{item.name}</p>
-                      <p className="text-[9px] text-yellow-600 dark:text-yellow-400">{item.default_star_price}⭐</p>
-                    </button>
-                  ))}
+                <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain rounded-lg border p-1">
+                  {vaultItems.map(item => {
+                    const Icon = item.media_type === "video" ? Film : ImageIcon;
+                    const selected = selectedVaultItem?.id === item.id;
+                    return (
+                      <button key={item.id} type="button" aria-pressed={selected}
+                        onClick={() => { setSelectedVaultItem(item); setStarCount(String(item.default_star_price)); }}
+                        className={cn("flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left transition-colors", selected ? "bg-primary/15 ring-2 ring-inset ring-primary" : "hover:bg-accent")}>
+                        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">{item.default_star_price} Stars</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="locked-price" className="text-xs text-slate-600 dark:text-white/60">Star Price</Label>
-            <Input id="locked-price" type="number" min={1} max={10000} value={starCount}
-              onChange={e => setStarCount(e.target.value)}
-              className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+          <div className="space-y-1.5">
+            <Label htmlFor="locked-price">Price in Stars</Label>
+            <Input id="locked-price" type="number" inputMode="numeric" min={1} max={10000} value={starCount}
+              onChange={e => setStarCount(e.target.value)} />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="locked-caption" className="text-xs text-slate-600 dark:text-white/60">Caption (optional)</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="locked-caption">Caption (optional)</Label>
             <Input id="locked-caption" value={caption} onChange={e => setCaption(e.target.value)}
-              placeholder="Exclusive content..." className="bg-white/50 dark:bg-white/5 border-slate-200/70 dark:border-white/10" />
+              placeholder="Exclusive content..." />
           </div>
 
-          <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-500/25"
+          <Button type="submit" size="lg" className="w-full"
             disabled={(tab === "upload" ? !file : !selectedVaultItem) || sending}>
-            {sending ? "Sending..." : `🔒 Send for ${starCount} ⭐`}
+            <Lock />
+            {sending ? "Sending..." : `Send for ${starCount} Stars`}
           </Button>
         </form>
       </DialogContent>

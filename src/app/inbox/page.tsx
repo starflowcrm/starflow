@@ -3,9 +3,11 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useTheme } from "next-themes";
-import { Moon, Sun } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ChevronLeft } from "lucide-react";
+import { AppShell } from "@/components/shell/AppShell";
+import { Avatar, accountColor } from "@/components/ui/avatar";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { EmptyState, Loading, Notice } from "@/components/ui/states";
 import {
   AccountSwitcher,
   ConversationList,
@@ -17,13 +19,13 @@ import { ReplyBox } from "@/components/ReplyBox";
 import { SendLockedModal } from "@/components/SendLockedModal";
 import {
   getAuthData,
-  clearAuth,
   conversationsApi,
   messagesApi,
   accountsApi,
   errorMessage,
 } from "@/lib/api";
-import { starflowWS, type WSStatus } from "@/lib/ws";
+import { starflowWS } from "@/lib/ws";
+import { cn } from "@/lib/utils";
 
 // The server returns this many messages per page
 const PAGE_SIZE = 200;
@@ -39,8 +41,6 @@ function mergeMessages(current: Message[], incoming: Message[]): Message[] {
 
 export default function InboxPage() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
@@ -53,13 +53,10 @@ export default function InboxPage() {
   const [threadError, setThreadError] = useState("");
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [wsStatus, setWsStatus] = useState<WSStatus>("connecting");
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
   // The WS handler is registered once; a ref avoids it closing over a stale
   // selected conversation.
   const selectedConvIdRef = useRef<number | null>(null);
-
-  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     const authData = getAuthData();
@@ -162,9 +159,6 @@ export default function InboxPage() {
       });
     });
 
-    const unsubStatus = starflowWS.on("status", (data) => setWsStatus(data.status as WSStatus));
-    setWsStatus(starflowWS.status);
-
     const unsubAccount = starflowWS.on("account_status", () => loadAccounts());
 
     // Catch up on whatever arrived while the connection was down
@@ -175,7 +169,6 @@ export default function InboxPage() {
     });
 
     return () => {
-      unsubStatus();
       unsubAccount();
       unsubReconnect();
       unsubMsg();
@@ -208,15 +201,17 @@ export default function InboxPage() {
     return accounts.find((a) => a.id === selectedConv.telegram_account_id) ?? null;
   }, [selectedConv, accounts]);
 
+  const closeConversation = () => {
+    setSelectedConv(null);
+    setMessages([]);
+    selectedConvIdRef.current = null;
+    setThreadError("");
+    setThreadLoading(false);
+  };
+
   const handleSelectAccount = (accountId: number) => {
     setSelectedAccountId(accountId);
-    if (selectedConv && selectedConv.telegram_account_id !== accountId) {
-      setSelectedConv(null);
-      setMessages([]);
-      selectedConvIdRef.current = null;
-      setThreadError("");
-      setThreadLoading(false);
-    }
+    if (selectedConv && selectedConv.telegram_account_id !== accountId) closeConversation();
   };
 
   const handleSelectConversation = (conv: Conversation) => {
@@ -255,228 +250,113 @@ export default function InboxPage() {
     addSentMessage(await messagesApi.send(selectedConv.id, text));
   };
 
-  const handleLogout = () => {
-    clearAuth();
-    starflowWS.disconnect();
-    router.push("/login");
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950">
-        <div className="animate-pulse text-slate-400 dark:text-white/40">
-          Loading inbox...
-        </div>
-      </div>
-    );
-  }
+  const canManage = auth?.role === "agency";
+  const showConnect = canManage && !loading && !listError && accounts.length === 0 && conversations.length === 0;
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-slate-100 via-indigo-50 to-slate-100 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-950">
-      {/* Top bar - glass */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white/70 dark:bg-white/5 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/10 shadow-sm dark:shadow-none">
-        <div className="flex items-center gap-4">
-          <span className="text-lg font-bold bg-gradient-to-r from-blue-500 to-indigo-500 bg-clip-text text-transparent">
-            Starflow
-          </span>
-          <nav className="flex items-center gap-1">
-            <Link href="/inbox">
-              <Button variant="ghost" size="sm" className="text-slate-900 dark:text-white text-xs h-8 bg-black/5 dark:bg-white/10">
-                Inbox
-              </Button>
-            </Link>
-            {auth?.role === "agency" && (
-              <>
-                <Link href="/accounts">
-                  <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">
-                    Accounts
-                  </Button>
-                </Link>
-                <Link href="/chatters">
-                  <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">
-                    Chatters
-                  </Button>
-                </Link>
-                <Link href="/billing">
-                  <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10">
-                    Billing
-                  </Button>
-                </Link>
-              </>
-            )}
-          </nav>
+    <AppShell title="Inbox" live fill immersive={!!selectedConv}>
+      <h1 className="sr-only">Inbox</h1>
+      {loading ? (
+        <Loading className="flex-1">Loading inbox...</Loading>
+      ) : showConnect ? (
+        <div className="flex flex-1 items-center justify-center overflow-y-auto">
+          <EmptyState
+            art="empty-accounts"
+            title="Connect your first Telegram account"
+            action={<Link href="/accounts" className={buttonVariants()}>Connect account</Link>}
+          >
+            Your fan chats appear here once an account is connected.
+          </EmptyState>
         </div>
-        <div className="flex items-center gap-2">
-          {mounted && (
-            <button
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="p-2 rounded-lg bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/70 dark:border-white/10 transition-all text-slate-700 dark:text-white/70 hover:text-slate-900 dark:hover:text-white"
-              aria-label="Toggle theme"
-            >
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          )}
-          {wsStatus !== "online" && (
-            <span role="status" className="flex items-center gap-1.5 text-xs text-[#c2622b] dark:text-[#f68c50]">
-              <span className="h-2 w-2 rounded-full bg-[#f68c50]" />
-              {wsStatus === "connecting" ? "Connecting..." : "Offline, reconnecting..."}
-            </span>
-          )}
-          <span className="text-xs text-slate-500 dark:text-white/50">{auth?.name}</span>
-          <span className="text-[10px] bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full uppercase tracking-wider font-medium">
-            {auth?.role}
-          </span>
-          <Button variant="ghost" size="sm" className="text-xs h-8 text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white" onClick={handleLogout}>
-            Logout
-          </Button>
-        </div>
-      </div>
-
-      {/* Main content */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar - glass */}
-        <div className="w-80 bg-white/60 dark:bg-white/[0.03] backdrop-blur-2xl border-r border-slate-200/70 dark:border-white/[0.07] flex flex-col">
-          {/* Account switcher */}
-          <div className="border-b border-slate-200/50 dark:border-white/[0.06]">
-            <div className="px-4 pt-3 pb-1.5">
-              <h3 className="text-[10px] font-semibold text-slate-400 dark:text-white/40 uppercase tracking-widest">
-                Accounts
-              </h3>
-            </div>
-            <AccountSwitcher
-              accounts={accounts}
-              selectedAccountId={selectedAccountId}
-              onSelect={handleSelectAccount}
-              conversationCounts={conversationCounts}
-              canManage={auth?.role === "agency"}
-            />
-          </div>
-
-          {/* Conversation list */}
-          <div className="flex-1 flex flex-col min-h-0">
-            <div className="px-4 pt-3 pb-1.5">
-              <h3 className="text-[10px] font-semibold text-slate-400 dark:text-white/40 uppercase tracking-widest">
-                Conversations
-                {filteredConversations.length > 0 && (
-                  <span className="ml-1.5 text-slate-300 dark:text-white/30">
-                    {filteredConversations.length}
-                  </span>
-                )}
-              </h3>
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <section
+            aria-label="Conversations"
+            className={cn("flex w-full flex-col bg-card md:w-80 md:shrink-0 md:border-r lg:w-[22rem]", selectedConv && "max-md:hidden")}
+          >
+            <div className="shrink-0 border-b">
+              <AccountSwitcher
+                accounts={accounts}
+                selectedAccountId={selectedAccountId}
+                onSelect={handleSelectAccount}
+                conversationCounts={conversationCounts}
+                canManage={canManage}
+              />
             </div>
             {listError && (
-              <div role="alert" className="px-4 py-2 text-xs text-red-500 dark:text-red-400">
-                {listError}{" "}
-                <button
-                  onClick={() => { setListError(""); loadConversations(); loadAccounts(); }}
-                  className="underline"
-                >
-                  Try again
-                </button>
-              </div>
+              <Notice className="m-3" onRetry={() => { setListError(""); loadConversations(); loadAccounts(); }}>
+                {listError}
+              </Notice>
             )}
             <ConversationList
               conversations={filteredConversations}
               selectedId={selectedConv?.id ?? null}
               onSelect={handleSelectConversation}
             />
-          </div>
-        </div>
+          </section>
 
-        {/* Chat panel - glass */}
-        <div className="flex-1 flex flex-col bg-white/30 dark:bg-white/[0.02]">
-          {selectedConv ? (
-            <>
-              {/* Chat header */}
-              <div className="px-5 py-3 border-b border-slate-200/50 dark:border-white/[0.06] bg-white/50 dark:bg-white/[0.03] backdrop-blur-xl flex items-center gap-4">
-                <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-white/10 flex items-center justify-center text-slate-500 dark:text-white/60 text-sm font-medium flex-shrink-0">
-                  {(selectedConv.peer_name || "?")
-                    .split(/\s+/)
-                    .map((w) => w[0])
-                    .join("")
-                    .toUpperCase()
-                    .slice(0, 2)}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                      {selectedConv.peer_name}
-                    </span>
-                    {selectedConv.peer_username && (
-                      <span className="text-xs text-slate-400 dark:text-white/40">
-                        @{selectedConv.peer_username}
-                      </span>
-                    )}
-                  </div>
-                  {selectedAccount && (
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-[11px] text-slate-400 dark:text-white/40">
-                        via
-                      </span>
-                      <div
-                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                        style={{
-                          backgroundColor:
-                            ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
-                              "#ec4899", "#14b8a6", "#f97316", "#6366f1", "#84cc16"][
-                              selectedAccount.id % 10
-                            ],
-                        }}
-                      />
-                      <span className="text-[11px] text-slate-400 dark:text-white/40">
-                        {selectedAccount.display_name || selectedAccount.phone}
-                      </span>
+          <section aria-label="Chat" className={cn("flex min-w-0 flex-1 flex-col", !selectedConv && "max-md:hidden")}>
+            {selectedConv ? (
+              <>
+                <header className="shrink-0 border-b bg-sidebar pt-safe">
+                  <div className="flex h-16 items-center gap-3 px-2 md:px-6">
+                    <Button variant="ghost" size="icon" className="-mr-2 md:hidden" onClick={closeConversation} aria-label="Back to conversations">
+                      <ChevronLeft className="!h-5 !w-5" />
+                    </Button>
+                    <Avatar name={selectedConv.peer_name} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2">
+                        <h2 className="truncate font-sans text-base font-semibold">{selectedConv.peer_name}</h2>
+                        {selectedConv.peer_username && (
+                          <span className="truncate text-muted-foreground max-md:hidden">@{selectedConv.peer_username}</span>
+                        )}
+                      </div>
+                      {selectedAccount && (
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: accountColor(selectedAccount.id) }}
+                          />
+                          <span className="truncate">via {selectedAccount.display_name || selectedAccount.phone}</span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </div>
+                </header>
+
+                <MessageThread
+                  key={selectedConv.id}
+                  messages={messages}
+                  peerName={selectedConv.peer_name}
+                  loading={threadLoading}
+                  error={threadError}
+                  onRetry={() => loadThread(selectedConv.id, messages.length > 0)}
+                  hasOlder={hasOlder}
+                  loadingOlder={loadingOlder}
+                  onLoadOlder={handleLoadOlder}
+                />
+
+                <ReplyBox key={`reply-${selectedConv.id}`} onSend={handleSend} onSendLocked={() => setLockedModalOpen(true)} />
+
+                <SendLockedModal
+                  key={lockedModalOpen ? "open" : "closed"}
+                  open={lockedModalOpen}
+                  onOpenChange={setLockedModalOpen}
+                  conversationId={selectedConv.id}
+                  conversationAccountId={selectedConv.telegram_account_id}
+                  onSent={addSentMessage}
+                />
+              </>
+            ) : (
+              <div className="flex flex-1 items-center justify-center overflow-y-auto">
+                <EmptyState art="empty-inbox" title="Pick a conversation">
+                  Choose a chat on the left to read it and reply.
+                </EmptyState>
               </div>
-
-              {/* Messages */}
-              <MessageThread
-                key={selectedConv.id}
-                messages={messages}
-                peerName={selectedConv.peer_name}
-                loading={threadLoading}
-                error={threadError}
-                onRetry={() => loadThread(selectedConv.id, messages.length > 0)}
-                hasOlder={hasOlder}
-                loadingOlder={loadingOlder}
-                onLoadOlder={handleLoadOlder}
-              />
-
-              {/* Reply area */}
-              <div className="flex items-center gap-0 bg-white/50 dark:bg-white/[0.03] backdrop-blur-xl border-t border-slate-200/50 dark:border-white/[0.06]">
-                <div className="flex-1">
-                  <ReplyBox key={selectedConv.id} onSend={handleSend} />
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mr-3 text-yellow-600 dark:text-yellow-400 hover:text-yellow-500 dark:hover:text-yellow-300 hover:bg-yellow-100 dark:hover:bg-yellow-400/10 whitespace-nowrap text-xs h-8"
-                  onClick={() => setLockedModalOpen(true)}
-                >
-                  Send Locked
-                </Button>
-              </div>
-
-              <SendLockedModal
-                key={lockedModalOpen ? "open" : "closed"}
-                open={lockedModalOpen}
-                onOpenChange={setLockedModalOpen}
-                conversationId={selectedConv.id}
-                conversationAccountId={selectedConv.telegram_account_id}
-                onSent={addSentMessage}
-              />
-            </>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-slate-400 dark:text-white/40 gap-2">
-              <div className="text-4xl opacity-20">💬</div>
-              <div className="text-sm">Select a conversation to start messaging</div>
-            </div>
-          )}
+            )}
+          </section>
         </div>
-      </div>
-    </div>
+      )}
+    </AppShell>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
-import { Check, ImageIcon, Lock, Star } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, CheckCheck, Copy, ImageIcon, Lock, Reply, Star } from "lucide-react";
+import { MessageMedia, mediaLabel, type MediaInfo } from "@/components/MessageMedia";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loading, Notice } from "@/components/ui/states";
@@ -15,6 +16,16 @@ export interface Message {
   is_outgoing: boolean;
   sender_name: string;
   timestamp: string;
+  media?: MediaInfo | null;
+  sent_by?: { role: string; id: number; name: string } | null;
+  reply_to_tg_id?: number | null;
+  edited?: boolean;
+  deleted?: boolean;
+}
+
+/** One line that stands for a message, for reply quotes and previews. */
+export function messageSummary(msg: Message): string {
+  return msg.text || (msg.media ? mediaLabel(msg.media.type) : "Message");
 }
 
 function formatTimestamp(dateStr: string) {
@@ -51,14 +62,20 @@ function formatDay(dateStr: string) {
   });
 }
 
-function Meta({ msg }: { msg: Message }) {
+function Meta({ msg, read }: { msg: Message; read?: boolean }) {
   return (
     <div className="mt-1 flex items-center justify-end gap-1 text-xs tabular-nums opacity-75">
+      {msg.is_outgoing && msg.sent_by && <span className="mr-auto truncate pr-2">{msg.sent_by.name}</span>}
+      {msg.edited && !msg.deleted && <span>edited</span>}
       {formatTimestamp(msg.timestamp)}
-      {msg.is_outgoing && <Check role="img" aria-label="Sent" className="h-3.5 w-3.5" />}
+      {msg.is_outgoing && (read
+        ? <CheckCheck role="img" aria-label="Read" className="h-3.5 w-3.5" />
+        : <Check role="img" aria-label="Sent" className="h-3.5 w-3.5" />)}
     </div>
   );
 }
+
+const LONG_PRESS_MS = 450;
 
 const bubbleClass = (outgoing: boolean) =>
   outgoing ? "rounded-br-md bg-bubble text-bubble-foreground" : "rounded-bl-md border bg-card text-card-foreground";
@@ -95,6 +112,8 @@ export function MessageThread({
   hasOlder,
   loadingOlder,
   onLoadOlder,
+  readUpTo,
+  onReply,
 }: {
   messages: Message[];
   peerName: string;
@@ -104,14 +123,24 @@ export function MessageThread({
   hasOlder: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
+  /** The fan has read our messages up to this Telegram message id */
+  readUpTo?: number | null;
+  onReply?: (msg: Message) => void;
 }) {
+  const [actionsFor, setActionsFor] = useState<Message | null>(null);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPress = () => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null; };
+  const byTgId = new Map(messages.filter((m) => m.telegram_message_id).map((m) => [m.telegram_message_id, m]));
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const previous = useRef<{ firstId?: number; lastId?: number; height: number }>({ height: 0 });
 
   const handleScroll = () => {
     const el = scrollRef.current;
-    if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    if (!el) return;
+    nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    // Reaching the top brings in older messages without a tap
+    if (el.scrollTop < 80 && hasOlder && !loadingOlder && !loading) onLoadOlder();
   };
 
   // Follow new messages only when the reader is already at the bottom or sent
@@ -148,7 +177,7 @@ export function MessageThread({
           </div>
         )}
         {hasOlder && (
-          <div className="text-center">
+          <div className="pb-2 text-center">
             <Button variant="outline" size="sm" onClick={onLoadOlder} disabled={loadingOlder}>
               {loadingOlder ? "Loading..." : "Load older messages"}
             </Button>
@@ -168,12 +197,35 @@ export function MessageThread({
                 {locked ? (
                   <LockedMediaBubble locked={locked} msg={msg} />
                 ) : (
-                  <div className={cn("max-w-[85%] rounded-xl px-3.5 py-2.5 md:max-w-[70%]", bubbleClass(msg.is_outgoing))}>
+                  <div
+                    className={cn("group/msg relative max-w-[85%] select-text rounded-xl px-3.5 py-2.5 md:max-w-[70%]", bubbleClass(msg.is_outgoing), msg.deleted && "opacity-60")}
+                    onContextMenu={(e) => { e.preventDefault(); setActionsFor(msg); }}
+                    onTouchStart={() => { cancelPress(); pressTimer.current = setTimeout(() => setActionsFor(msg), LONG_PRESS_MS); }}
+                    onTouchMove={cancelPress}
+                    onTouchEnd={cancelPress}
+                  >
                     {!msg.is_outgoing && !grouped && (
                       <div className="mb-0.5 text-xs font-medium text-info">{msg.sender_name || peerName}</div>
                     )}
-                    <div className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed">{msg.text}</div>
-                    <Meta msg={msg} />
+                    {msg.reply_to_tg_id && (
+                      <div className="mb-1.5 border-l-2 border-info pl-2 text-xs text-muted-foreground">
+                        <span className="line-clamp-2">{byTgId.has(msg.reply_to_tg_id) ? messageSummary(byTgId.get(msg.reply_to_tg_id)!) : "Earlier message"}</span>
+                      </div>
+                    )}
+                    {msg.media && <div className={cn(msg.text && "mb-1.5")}><MessageMedia messageId={msg.id} media={msg.media} /></div>}
+                    {msg.text && <div className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed">{msg.text}</div>}
+                    {msg.deleted && <div className="text-xs italic text-muted-foreground">Deleted in Telegram</div>}
+                    <Meta msg={msg} read={!!readUpTo && !!msg.telegram_message_id && msg.telegram_message_id <= readUpTo} />
+                    {onReply && !msg.deleted && msg.telegram_message_id && (
+                      <button
+                        type="button"
+                        onClick={() => onReply(msg)}
+                        aria-label="Reply to this message"
+                        className={cn("absolute top-1 hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground md:group-hover/msg:flex", msg.is_outgoing ? "-left-9" : "-right-9")}
+                      >
+                        <Reply className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -181,6 +233,27 @@ export function MessageThread({
           );
         })}
       </div>
+      {actionsFor && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label="Message actions">
+          <div className="fixed inset-0 bg-overlay/60 animate-in fade-in duration-150" onClick={() => setActionsFor(null)} />
+          <div className="relative z-50 w-full rounded-t-xl border bg-popover p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-float animate-in slide-in-from-bottom-4 duration-200 md:max-w-xs md:rounded-xl">
+            <div className="line-clamp-2 px-3 py-2 text-sm text-muted-foreground">{messageSummary(actionsFor)}</div>
+            {onReply && !actionsFor.deleted && actionsFor.telegram_message_id && (
+              <button type="button" className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-accent" onClick={() => { onReply(actionsFor); setActionsFor(null); }}>
+                <Reply className="h-4 w-4" />Reply
+              </button>
+            )}
+            {actionsFor.text && (
+              <button type="button" className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-accent" onClick={() => { navigator.clipboard?.writeText(actionsFor.text).catch(() => {}); setActionsFor(null); }}>
+                <Copy className="h-4 w-4" />Copy text
+              </button>
+            )}
+            <button type="button" className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-muted-foreground hover:bg-accent" onClick={() => setActionsFor(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </ScrollArea>
   );
 }

@@ -14,6 +14,7 @@ export default function AccountAnalyticsPage() {
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
+    if (auth.role !== "agency") { router.replace("/inbox"); return; }
 
     accountsApi.list().then((accounts: { id: number; display_name: string | null; phone: string }[]) => {
       const found = accounts.find((a) => a.id === accountId);

@@ -1,29 +1,67 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { Loader2, Lock, SendHorizontal } from "lucide-react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { Loader2, Lock, Paperclip, SendHorizontal, Smile, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/states";
+import type { SavedReply } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+const EMOJI = "😀 😁 😂 🤣 😊 😍 😘 😉 😎 🥰 😇 🙃 😋 😜 🤗 🤔 😏 😴 😢 😭 😡 🥺 😳 🤤 😈 💋 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💕 💖 🔥 ✨ ⭐ 🎉 🎁 💎 👀 👍 👎 👏 🙏 💪 🤝 👋 🙈 💦 🍑 🍒 🌹 🌸 ☀️ 🌙 ☕ 🍷 📸 🎬 💌 ✅ ❌ ❓ ❗".split(" ");
+
+const MAX_FILE_MB = 50;
+
+/** Fill in {name} and {first_name} with the fan's name. */
+export function fillVariables(text: string, fanName: string): string {
+  const name = (fanName || "").trim();
+  const first = name.split(/\s+/)[0] || "";
+  return text
+    .replace(/\{\s*first_?name\s*\}/gi, first || "there")
+    .replace(/\{\s*name\s*\}/gi, first || "there")
+    .replace(/\{\s*full_?name\s*\}/gi, name || "there");
+}
 
 export function ReplyBox({
   onSend,
+  onSendMedia,
   onSendLocked,
   disabled,
+  fanName = "",
+  savedReplies = [],
+  onManageReplies,
+  replyingTo,
+  onCancelReply,
 }: {
   onSend: (text: string) => Promise<void>;
+  onSendMedia?: (file: File, caption: string) => Promise<void>;
   onSendLocked: () => void;
   disabled?: boolean;
+  fanName?: string;
+  savedReplies?: SavedReply[];
+  onManageReplies?: () => void;
+  replyingTo?: string | null;
+  onCancelReply?: () => void;
 }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [repliesOpen, setRepliesOpen] = useState(false);
+  const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   // On touch screens this would open the keyboard over the chat
   useEffect(() => {
     if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (replyingTo && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
+  }, [replyingTo]);
 
   // Grow with the text, up to about six lines
   useEffect(() => {
@@ -33,38 +71,171 @@ export function ReplyBox({
     el.style.height = `${Math.min(el.scrollHeight + 2, 144)}px`;
   }, [text]);
 
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) { setPreview(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  // Typing "/" first opens the saved replies, filtered by what follows
+  const slash = text.startsWith("/") && !text.includes("\n") ? text.slice(1).toLowerCase() : null;
+  const matches = useMemo(() => {
+    if (slash === null && !repliesOpen) return [];
+    const q = slash ?? "";
+    return savedReplies.filter((r) => !q || r.shortcut.includes(q) || r.text.toLowerCase().includes(q) || r.folder.toLowerCase().includes(q)).slice(0, 30);
+  }, [slash, repliesOpen, savedReplies]);
+  const showReplies = (slash !== null || repliesOpen) && (savedReplies.length > 0 || repliesOpen);
+
+  useEffect(() => { setHighlight(0); }, [slash]);
+
+  const insertReply = (reply: SavedReply) => {
+    setText(fillVariables(reply.text, fanName));
+    setRepliesOpen(false);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const pickFile = (picked: File | undefined) => {
+    if (!picked) return;
+    if (picked.size > MAX_FILE_MB * 1024 * 1024) {
+      setError(`That file is too large. The limit is ${MAX_FILE_MB} MB.`);
+      return;
+    }
+    setError(null);
+    setFile(picked);
+  };
+
   const send = async () => {
     const msg = text.trim();
-    if (!msg || sending) return;
+    if ((!msg && !file) || sending) return;
 
     setSending(true);
     setError(null);
     try {
-      await onSend(msg);
+      if (file && onSendMedia) await onSendMedia(file, msg);
+      else await onSend(msg);
       setText("");
+      setFile(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to send message");
     } finally {
       setSending(false);
-      setTimeout(() => inputRef.current?.focus(), 0);
+      if (window.matchMedia("(pointer: fine)").matches) setTimeout(() => inputRef.current?.focus(), 0);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showReplies && matches.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((h) => (h + 1) % matches.length); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((h) => (h - 1 + matches.length) % matches.length); return; }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); insertReply(matches[highlight]); return; }
+    }
+    if (e.key === "Escape" && (showReplies || emojiOpen)) { e.stopPropagation(); setRepliesOpen(false); setEmojiOpen(false); if (slash !== null) setText(""); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send();
     }
   };
 
+  const addEmoji = (emoji: string) => {
+    const el = inputRef.current;
+    const at = el?.selectionStart ?? text.length;
+    setText(text.slice(0, at) + emoji + text.slice(el?.selectionEnd ?? at));
+  };
+
+  let lastFolder: string | null = null;
+
   return (
-    <div className="shrink-0 border-t bg-sidebar px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] group-data-[keyboard]/shell:pb-2 md:px-4 md:pb-3 md:pt-3">
+    <div className="relative shrink-0 border-t bg-sidebar px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] group-data-[keyboard]/shell:pb-2 md:px-4 md:pb-3 md:pt-3">
       <div className="mx-auto max-w-3xl">
+        {showReplies && (
+          <div className="absolute inset-x-0 bottom-full z-20 mx-auto max-h-[50dvh] max-w-3xl overflow-y-auto overscroll-contain rounded-t-xl border bg-popover p-2 text-popover-foreground shadow-float md:inset-x-4 md:mb-2 md:rounded-xl" role="listbox" aria-label="Saved replies">
+            <div className="flex items-center justify-between px-2 pb-1">
+              <span className="text-xs font-medium text-muted-foreground">Saved replies</span>
+              <span className="flex items-center gap-1">
+                {onManageReplies && <Button variant="ghost" size="sm" onClick={() => { setRepliesOpen(false); onManageReplies(); }}>Manage</Button>}
+                <Button variant="ghost" size="icon" aria-label="Close saved replies" onClick={() => { setRepliesOpen(false); if (slash !== null) setText(""); }}><X /></Button>
+              </span>
+            </div>
+            {matches.length === 0 ? (
+              <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                {savedReplies.length === 0 ? "No saved replies yet." : "Nothing matches."}
+              </div>
+            ) : matches.map((reply, i) => {
+              const header = reply.folder !== lastFolder ? reply.folder : null;
+              lastFolder = reply.folder;
+              return (
+                <div key={reply.id}>
+                  {header !== null && header !== "" && <div className="px-2 pb-0.5 pt-2 text-xs font-semibold text-info">{header}</div>}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={i === highlight}
+                    onClick={() => insertReply(reply)}
+                    className={cn("flex min-h-11 w-full items-baseline gap-2 rounded-lg px-2 py-2 text-left", i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-accent/60")}
+                  >
+                    <span className="shrink-0 font-mono text-xs text-brand">/{reply.shortcut}</span>
+                    <span className="line-clamp-2 text-sm">{reply.text}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {emojiOpen && (
+          <div className="absolute inset-x-0 bottom-full z-20 mx-auto max-w-3xl rounded-t-xl border bg-popover p-2 shadow-float md:inset-x-4 md:mb-2 md:max-w-sm md:rounded-xl" aria-label="Emoji">
+            <div className="grid max-h-48 grid-cols-8 gap-0.5 overflow-y-auto overscroll-contain md:grid-cols-10">
+              {EMOJI.map((emoji) => (
+                <button key={emoji} type="button" onClick={() => addEmoji(emoji)} className="flex h-10 items-center justify-center rounded-lg text-xl hover:bg-accent" aria-label={`Add ${emoji}`}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {error && <Notice onRetry={send} className="mb-2">Not sent: {error}</Notice>}
-        <div className="flex items-end gap-1.5">
-          <Button variant="ghost" className="h-11 px-3 text-brand" onClick={onSendLocked} aria-label="Send locked media">
+        {replyingTo && (
+          <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-info bg-muted/60 py-1 pl-3 pr-1 text-sm">
+            <span className="min-w-0 flex-1 truncate"><span className="text-info">Replying to: </span>{replyingTo}</span>
+            <Button variant="ghost" size="icon" onClick={onCancelReply} aria-label="Cancel reply"><X /></Button>
+          </div>
+        )}
+        {file && (
+          <div className="mb-2 flex items-center gap-3 rounded-lg border bg-card p-2">
+            {preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt="" className="h-12 w-12 rounded-lg object-cover" />
+            ) : (
+              <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Paperclip className="h-5 w-5" /></span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{file.name}</span>
+              <span className="block text-xs text-muted-foreground">
+                {sending ? "Sending..." : `${(file.size / 1024 / 1024).toFixed(1)} MB. Sent as a normal (free) message.`}
+              </span>
+            </span>
+            <Button variant="ghost" size="icon" onClick={() => setFile(null)} disabled={sending} aria-label="Remove attachment"><X /></Button>
+          </div>
+        )}
+        <div className="flex items-end gap-0.5 md:gap-1.5">
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            accept="image/*,video/*,audio/*,application/pdf,.zip,.txt,.doc,.docx"
+            onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }}
+          />
+          <Button variant="ghost" className="h-11 px-2.5 text-brand md:px-3" onClick={onSendLocked} aria-label="Send locked media">
             <Lock />
-            <span className="max-md:hidden">Send locked</span>
+            <span className="max-lg:hidden">Send locked</span>
+          </Button>
+          {onSendMedia && (
+            <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0" onClick={() => fileRef.current?.click()} aria-label="Attach a photo, video or file" title="Attach a photo, video or file">
+              <Paperclip />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-[380px]:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
+            <Zap />
           </Button>
           <Textarea
             ref={inputRef}
@@ -73,12 +244,16 @@ export function ReplyBox({
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type a message..."
+            onPaste={(e) => { const pasted = e.clipboardData.files?.[0]; if (pasted && onSendMedia) { e.preventDefault(); pickFile(pasted); } }}
+            placeholder={file ? "Add a caption..." : "Type a message, or / for saved replies"}
             enterKeyHint="send"
             disabled={disabled || sending}
             className="min-h-11 flex-1 resize-none"
           />
-          <Button onClick={send} disabled={!text.trim() || sending || disabled} aria-label={sending ? "Sending" : "Send"} className="h-11 max-md:w-11 max-md:px-0">
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => { setEmojiOpen((o) => !o); setRepliesOpen(false); }} aria-label="Emoji" aria-expanded={emojiOpen}>
+            <Smile />
+          </Button>
+          <Button onClick={send} disabled={(!text.trim() && !file) || sending || disabled} aria-label={sending ? "Sending" : "Send"} className="h-11 max-md:w-11 max-md:px-0">
             {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
             <span className="max-md:hidden">Send</span>
           </Button>

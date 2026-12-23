@@ -170,3 +170,46 @@
 :is(.dark) ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* T-2258 landing polish (look only, scoped to the public page). One slow-drifting star-flow backdrop
+   behind the hero, cards fade/slide in as they scroll into view (CSS only), subtle hover lift. */
+.sf-landing h1, .sf-landing h2 { letter-spacing: -0.03em; }
+.sf-hero-art {
+  position: absolute; inset: -4% -3%; pointer-events: none;
+  background: url("/hero-bg.webp") center / cover no-repeat; opacity: 0.7;
+  -webkit-mask-image: linear-gradient(180deg, #000 65%, transparent);
+          mask-image: linear-gradient(180deg, #000 65%, transparent);
+  animation: sf-drift 40s ease-in-out infinite alternate;
+}
+@keyframes sf-drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-2%,1.5%,0) scale(1.05); } }
+.sf-landing #features .grid > div,
+.sf-landing #pricing .grid > div { transition: transform 0.25s cubic-bezier(.2,.7,.2,1), border-color 0.25s, box-shadow 0.25s; }
+.sf-landing #features .grid > div:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0,0,0,0.3); }
+@supports (animation-timeline: view()) {
+  .sf-landing section:not(:first-of-type) .grid > div,
+  .sf-landing section:not(:first-of-type) .text-center.mb-16 {
+    animation: sf-in linear both; animation-timeline: view(); animation-range: entry 0% entry 60%;
+  }
+}
+@keyframes sf-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sf-hero-art { animation: none; }
+  .sf-landing section .grid > div, .sf-landing section .text-center.mb-16 { animation: none !important; }
+  .sf-landing #features .grid > div:hover { transform: none; }
+}
+
+/* T-2269 flare (look only, public pages only: sf-fx.js turns html.sf-fx-on on for /, /login, /signup).
+   A star field behind everything that flows, streaks when you scroll and shifts with the mouse,
+   a pointer glow, headline shimmer, glowing card edges. Every layer is behind content, no clicks. */
+.sf-fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; }
+html.sf-fx-on:has(.sf-landing) body { background: #040b1d; }
+html.sf-fx-on .sf-landing { background: radial-gradient(700px circle at var(--sfx, 50%) var(--sfy, 30%), rgba(246,140,80,0.07), transparent 60%) fixed; }
+html.sf-fx-on .sf-landing section.bg-\[\#071330\] { background-color: rgba(7,19,48,0.72); }
+html.sf-fx-on .min-h-screen.relative.overflow-hidden:has(> .blob) { background: radial-gradient(600px circle at var(--sfx, 50%) var(--sfy, 40%), rgba(129,140,248,0.10), transparent 60%); }
+.sf-landing h1 span.bg-clip-text { background-image: linear-gradient(100deg, #f8a676 20%, #d2cd84 42%, #fff1dc 50%, #d2cd84 58%, #f8a676 80%); background-size: 250% 100%; animation: sf-shine 6s ease-in-out infinite; }
+@keyframes sf-shine { 0%, 15% { background-position: 100% 0; } 60%, 100% { background-position: 0 0; } }
+.sf-landing #features .grid > div:hover { border-color: rgba(246,140,80,0.35); box-shadow: 0 14px 30px rgba(0,0,0,0.3), 0 0 0 1px rgba(246,140,80,0.15), 0 0 40px rgba(246,140,80,0.08); }
+@media (prefers-reduced-motion: reduce) {
+  .sf-fx { display: none; }
+  .sf-landing h1 span.bg-clip-text { animation: none; background-position: 50% 0; }
+}

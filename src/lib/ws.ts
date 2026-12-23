@@ -2,11 +2,22 @@ type WSEventHandler = (data: Record<string, unknown>) => void;
 
 const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
 
+const MAX_RETRY_MS = 30000;
+// The server pings every 25s, so a longer silence means the link is dead
+const SILENCE_LIMIT_MS = 70000;
+const POLICY_VIOLATION = 1008;
+
+export type WSStatus = "connecting" | "online" | "offline";
+
 class StarflowWS {
   private ws: WebSocket | null = null;
   private handlers: Map<string, Set<WSEventHandler>> = new Map();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private token: string | null = null;
+  private attempts = 0;
+  private wasOnline = false;
+  status: WSStatus = "offline";
 
   connect(token: string) {
     if (
@@ -16,52 +27,95 @@ class StarflowWS {
     ) {
       return;
     }
+    if (this.token !== token) this.wasOnline = false;
     this.token = token;
+    this.attempts = 0;
+    window.addEventListener("online", this.retryNow);
     this.doConnect();
+  }
+
+  private emit(type: string, data: Record<string, unknown>) {
+    this.handlers.get(type)?.forEach((handler) => handler(data));
+    this.handlers.get("*")?.forEach((handler) => handler(data));
+  }
+
+  private setStatus(status: WSStatus) {
+    if (this.status === status) return;
+    this.status = status;
+    this.emit("status", { type: "status", status });
+  }
+
+  // Drop the socket without letting its close handler schedule a reconnect
+  private closeSocket() {
+    if (this.silenceTimer) {
+      clearTimeout(this.silenceTimer);
+      this.silenceTimer = null;
+    }
+    if (!this.ws) return;
+    this.ws.onopen = null;
+    this.ws.onclose = null;
+    this.ws.onerror = null;
+    this.ws.onmessage = null;
+    try {
+      this.ws.close();
+    } catch {}
+    this.ws = null;
+  }
+
+  private watchForSilence() {
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.silenceTimer = setTimeout(() => {
+      this.closeSocket();
+      this.scheduleReconnect();
+    }, SILENCE_LIMIT_MS);
   }
 
   private doConnect() {
     if (!this.token) return;
-
-    // Replace any previous socket without letting its close handler
-    // schedule a competing reconnect.
-    if (this.ws) {
-      this.ws.onclose = null;
-      this.ws.onerror = null;
-      this.ws.onmessage = null;
-      try {
-        this.ws.close();
-      } catch {}
-      this.ws = null;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
+    this.closeSocket();
+    this.setStatus("connecting");
 
     try {
-      this.ws = new WebSocket(`${WS_BASE}/ws?token=${this.token}`);
+      const socket = new WebSocket(`${WS_BASE}/ws`);
+      this.ws = socket;
+      this.watchForSilence();
 
-      this.ws.onmessage = (event) => {
+      // The token goes in the first message so it never lands in URL logs
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: "auth", token: this.token }));
+      };
+
+      socket.onmessage = (event) => {
+        this.watchForSilence();
+        let data: Record<string, unknown>;
         try {
-          const data = JSON.parse(event.data);
-          const type = data.type as string;
-          const typeHandlers = this.handlers.get(type);
-          if (typeHandlers) {
-            typeHandlers.forEach((handler) => handler(data));
-          }
-          // Also fire wildcard handlers
-          const allHandlers = this.handlers.get("*");
-          if (allHandlers) {
-            allHandlers.forEach((handler) => handler(data));
-          }
+          data = JSON.parse(event.data);
         } catch {
-          // ignore parse errors
+          return;
         }
+        if (data.type === "ready") {
+          this.attempts = 0;
+          this.setStatus("online");
+          if (this.wasOnline) this.emit("reconnected", { type: "reconnected" });
+          this.wasOnline = true;
+          return;
+        }
+        this.emit(data.type as string, data);
       };
 
-      this.ws.onclose = () => {
+      socket.onclose = (event) => {
+        this.closeSocket();
+        if (event.code === POLICY_VIOLATION) {
+          // The server refused the token; retrying with it cannot work
+          this.token = null;
+          this.setStatus("offline");
+          return;
+        }
         this.scheduleReconnect();
-      };
-
-      this.ws.onerror = () => {
-        this.ws?.close();
       };
     } catch {
       this.scheduleReconnect();
@@ -69,12 +123,22 @@ class StarflowWS {
   }
 
   private scheduleReconnect() {
-    if (this.reconnectTimer) return;
+    if (this.reconnectTimer || !this.token) return;
+    this.setStatus("offline");
+    const delay = Math.min(MAX_RETRY_MS, 1000 * 2 ** this.attempts) * (0.75 + Math.random() * 0.5);
+    this.attempts += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.doConnect();
-    }, 3000);
+    }, delay);
   }
+
+  private retryNow = () => {
+    if (this.token && this.status !== "online") {
+      this.attempts = 0;
+      this.doConnect();
+    }
+  };
 
   on(type: string, handler: WSEventHandler) {
     if (!this.handlers.has(type)) {
@@ -87,13 +151,15 @@ class StarflowWS {
   }
 
   disconnect() {
+    window.removeEventListener("online", this.retryNow);
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     this.token = null;
-    this.ws?.close();
-    this.ws = null;
+    this.wasOnline = false;
+    this.closeSocket();
+    this.setStatus("offline");
   }
 }
 

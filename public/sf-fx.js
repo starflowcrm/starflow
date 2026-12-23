@@ -51,6 +51,10 @@
     addEventListener("resize", size, { passive: true });
     if (fine) addEventListener("pointermove", function (e) { mx = e.clientX / W; my = e.clientY / H; }, { passive: true });
     document.addEventListener("visibilitychange", go);
-    setInterval(check, 500);
+    ["pushState", "replaceState"].forEach(function (k) {
+      var orig = history[k];
+      history[k] = function () { var r = orig.apply(this, arguments); setTimeout(check, 0); return r; };
+    });
+    addEventListener("popstate", check);
   } catch (e) {}
 })();

@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -26,6 +27,7 @@ export default function RootLayout({
           storageKey="starflow-theme"
         >
           {children}
+          <ImpersonationBanner />
         </ThemeProvider>
         <Script src="/sf-fx.js" strategy="afterInteractive" />
       </body>

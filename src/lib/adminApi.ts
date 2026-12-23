@@ -29,7 +29,8 @@ async function adminRequest(path: string, options: RequestInit = {}) {
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
-  if (res.status === 401 || res.status === 403) {
+  // Login failures must reach the form instead of reloading the page
+  if ((res.status === 401 || res.status === 403) && path !== "/admin/auth/login") {
     clearAdminToken();
     if (typeof window !== "undefined") {
       window.location.href = "/admin/login";

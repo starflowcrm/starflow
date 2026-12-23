@@ -1,19 +1,20 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("starflow_token");
-}
-
-export function getAuthData(): {
+export interface AuthData {
   token: string;
   role: string;
   name: string;
   agency_id: number;
   user_id: number;
-} | null {
-  if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem("starflow_auth");
+}
+
+// Admin "view as agency" lives in sessionStorage, so it only affects the tab it
+// was opened in and never replaces the agency's own login in localStorage.
+const IMPERSONATION_KEY = "starflow_impersonation";
+const IMPERSONATION_HANDOFF_KEY = "starflow_impersonation_handoff";
+const IMPERSONATION_HASH = "#view-as";
+
+function parseAuth(raw: string | null): AuthData | null {
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -22,20 +23,79 @@ export function getAuthData(): {
   }
 }
 
-export function setAuthData(data: {
-  token: string;
-  role: string;
-  name: string;
-  agency_id: number;
-  user_id: number;
-}) {
+export function getImpersonation(): AuthData | null {
+  if (typeof window === "undefined") return null;
+  if (window.location.hash === IMPERSONATION_HASH) {
+    const handoff = localStorage.getItem(IMPERSONATION_HANDOFF_KEY);
+    if (handoff) {
+      localStorage.removeItem(IMPERSONATION_HANDOFF_KEY);
+      sessionStorage.setItem(IMPERSONATION_KEY, handoff);
+    }
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  }
+  return parseAuth(sessionStorage.getItem(IMPERSONATION_KEY));
+}
+
+export function openImpersonation(data: AuthData): boolean {
+  localStorage.setItem(IMPERSONATION_HANDOFF_KEY, JSON.stringify(data));
+  const opened = window.open(`/inbox${IMPERSONATION_HASH}`, "_blank");
+  if (!opened) localStorage.removeItem(IMPERSONATION_HANDOFF_KEY);
+  return !!opened;
+}
+
+export function endImpersonation() {
+  sessionStorage.removeItem(IMPERSONATION_KEY);
+}
+
+function getToken(): string | null {
+  return getAuthData()?.token ?? null;
+}
+
+export function getAuthData(): AuthData | null {
+  if (typeof window === "undefined") return null;
+  return getImpersonation() ?? parseAuth(localStorage.getItem("starflow_auth"));
+}
+
+export function setAuthData(data: AuthData) {
+  endImpersonation();
   localStorage.setItem("starflow_token", data.token);
   localStorage.setItem("starflow_auth", JSON.stringify(data));
 }
 
 export function clearAuth() {
+  if (getImpersonation()) {
+    endImpersonation();
+    return;
+  }
   localStorage.removeItem("starflow_token");
   localStorage.removeItem("starflow_auth");
+}
+
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+async function readError(res: Response): Promise<string> {
+  const body = await res.json().catch(() => ({}));
+  if (typeof body.detail === "string") return body.detail;
+  // FastAPI validation errors come back as a list
+  if (Array.isArray(body.detail) && body.detail[0]?.msg) return body.detail[0].msg;
+  return `Request failed: ${res.status}`;
+}
+
+function handleExpiredSession(): never {
+  const target = getImpersonation() ? "/admin/agencies" : "/login";
+  clearAuth();
+  window.location.href = target;
+  throw new Error("Your session has expired. Please sign in again.");
+}
+
+async function send(path: string, options: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE}${path}`, options);
+  } catch {
+    throw new Error("Could not reach the server. Check your connection and try again.");
+  }
 }
 
 async function request(path: string, options: RequestInit = {}) {
@@ -48,24 +108,23 @@ async function request(path: string, options: RequestInit = {}) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
+  const res = await send(path, { ...options, headers });
+
+  // A 401 from login or signup means wrong details, not an expired session
+  if (res.status === 401 && !path.startsWith("/auth/")) handleExpiredSession();
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+async function requestForm(path: string, formData: FormData) {
+  const token = getToken();
+  const res = await send(path, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
   });
-
-  if (res.status === 401) {
-    clearAuth();
-    if (typeof window !== "undefined") {
-      window.location.href = "/login";
-    }
-    throw new Error("Unauthorized");
-  }
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `Request failed: ${res.status}`);
-  }
-
+  if (res.status === 401) handleExpiredSession();
+  if (!res.ok) throw new Error(await readError(res));
   return res.json();
 }
 
@@ -145,7 +204,10 @@ export const chattersApi = {
 // Conversations
 export const conversationsApi = {
   list: () => request("/conversations/"),
-  getMessages: (id: number) => request(`/conversations/${id}/messages`),
+  getMessages: (id: number, beforeId?: number) =>
+    request(`/conversations/${id}/messages${beforeId ? `?before_id=${beforeId}` : ""}`),
+  // Reading the newest page is what clears the unread count on the server
+  markRead: (id: number) => request(`/conversations/${id}/messages?limit=1`),
   assign: (id: number, chatterId: number | null) =>
     request(`/conversations/${id}/assign`, {
       method: "POST",
@@ -160,58 +222,15 @@ export const messagesApi = {
       method: "POST",
       body: JSON.stringify({ conversation_id: conversationId, text }),
     }),
-  sendPaidMedia: (data: {
-    conversation_id: number;
-    star_count: number;
-    file_data: string;
-    media_type: "photo" | "video";
-    caption?: string;
-  }) =>
-    request("/messages/send-paid-media", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  sendPaidMediaForm: async (formData: FormData) => {
-    const token = getAuthData()?.token;
-    const url = `${API_BASE}/messages/send-paid-media-form`;
-    console.log("[sendPaidMediaForm] posting to:", url, "token:", token ? "present" : "MISSING");
-    let r: Response;
-    try {
-      r = await fetch(url, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-      });
-    } catch (networkErr) {
-      console.error("[sendPaidMediaForm] network error:", networkErr);
-      throw new Error(`Network error: ${networkErr instanceof Error ? networkErr.message : String(networkErr)}`);
-    }
-    console.log("[sendPaidMediaForm] response status:", r.status);
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({ detail: r.statusText }));
-      throw new Error(err.detail || "Failed to send");
-    }
-    return r.json();
-  },
+  sendPaidMediaForm: (formData: FormData) =>
+    requestForm("/messages/send-paid-media-form", formData),
 };
 
 // Vault
 export const vaultApi = {
   list: (accountId?: number) =>
     request(accountId ? `/vault/?account_id=${accountId}` : "/vault/"),
-  upload: async (formData: FormData) => {
-    const token = getAuthData()?.token;
-    const res = await fetch(`${API_BASE}/vault/`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || "Upload failed");
-    }
-    return res.json();
-  },
+  upload: (formData: FormData) => requestForm("/vault/", formData),
   delete: (id: number) =>
     request(`/vault/${id}`, { method: "DELETE" }),
 };
@@ -226,6 +245,8 @@ export const billingApi = {
       method: "POST",
       body: JSON.stringify({ amount }),
     }),
+  portal: () => request("/billing/portal", { method: "POST" }),
+  cancel: () => request("/billing/cancel", { method: "POST" }),
   updateSubscription: () =>
     request("/billing/update-subscription", { method: "POST" }),
 };

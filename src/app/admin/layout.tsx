@@ -3,13 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { hasAdminToken, clearAdminToken } from "@/lib/adminApi";
-import Link from "next/link";
+import { Building2, CircleDollarSign, LayoutDashboard, LogOut, Radio } from "lucide-react";
+import { Logo, LogoMark } from "@/components/Logo";
+import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/states";
+import { ThemeToggle } from "@/components/shell/AppShell";
+import { SideNav, TabBar } from "@/components/shell/NavLinks";
 
 const navItems = [
-  { href: "/admin", label: "Dashboard", icon: "◆" },
-  { href: "/admin/agencies", label: "Agencies", icon: "◈" },
-  { href: "/admin/sales", label: "Sales", icon: "◇" },
-  { href: "/admin/sessions", label: "Sessions", icon: "◉" },
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/agencies", label: "Agencies", icon: Building2 },
+  { href: "/admin/sales", label: "Sales", icon: CircleDollarSign },
+  { href: "/admin/sessions", label: "Sessions", icon: Radio },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -30,60 +35,45 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return <>{children}</>;
   }
 
-  if (checkedPath !== pathname) {
-    return (
-      <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
-        <div className="text-white/50">Loading...</div>
-      </div>
-    );
-  }
+  const items = navItems.map((item) => ({
+    ...item,
+    active: item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href),
+  }));
+  const exit = () => {
+    clearAdminToken();
+    router.push("/");
+  };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] flex">
-      {/* Sidebar */}
-      <aside className="w-56 bg-[#111118] border-r border-white/10 flex flex-col">
-        <div className="p-5 border-b border-white/10">
-          <h1 className="text-white font-bold text-lg">Starflow Admin</h1>
+    <div className="flex min-h-app">
+      <aside className="sticky top-0 hidden h-app w-[68px] shrink-0 flex-col border-r bg-sidebar pb-3 md:flex lg:w-60">
+        <div className="mx-3 my-4 flex h-10 items-center px-1.5 max-lg:justify-center max-lg:px-0">
+          <LogoMark className="lg:hidden" />
+          <Logo className="max-lg:hidden" />
         </div>
-        <nav className="flex-1 p-3 space-y-1">
-          {navItems.map((item) => {
-            const isActive =
-              item.href === "/admin"
-                ? pathname === "/admin"
-                : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-                  isActive
-                    ? "bg-blue-600/20 text-blue-400"
-                    : "text-white/60 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <span className="text-xs">{item.icon}</span>
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="p-3 border-t border-white/10">
-          <button
-            onClick={() => {
-              clearAdminToken();
-              router.push("/");
-            }}
-            className="w-full text-left px-3 py-2 text-sm text-white/40 hover:text-white/70 transition-colors"
-          >
-            Exit Admin
-          </button>
+        <SideNav items={items} label="Admin" />
+        <div className="flex items-center gap-1 px-3 max-lg:flex-col">
+          <ThemeToggle />
+          <Button variant="ghost" onClick={exit} aria-label="Exit admin" className="max-lg:w-10 max-lg:px-0">
+            <LogOut /><span className="max-lg:hidden">Exit admin</span>
+          </Button>
         </div>
       </aside>
 
-      {/* Main content */}
-      <main className="flex-1 overflow-auto">
-        <div className="p-8">{children}</div>
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col max-md:pb-tabbar">
+        <header className="sticky top-0 z-30 border-b bg-sidebar pt-safe md:hidden">
+          <div className="flex h-14 items-center gap-1 px-2">
+            <LogoMark className="mx-2 h-7 w-7" />
+            <span className="flex-1 font-display text-lg font-semibold">Admin</span>
+            <ThemeToggle />
+            <Button variant="ghost" size="icon" onClick={exit} aria-label="Exit admin"><LogOut /></Button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-8 md:py-8">
+          {checkedPath === pathname ? children : <Loading />}
+        </main>
+      </div>
+      <TabBar items={items} label="Admin" />
     </div>
   );
 }

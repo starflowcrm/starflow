@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
-import { AdminLoadError, AdminLoading } from "@/components/admin/LoadState";
+import { AdminPage, shortDate, Stats, usd } from "@/components/admin/AdminPage";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { DataTable } from "@/components/ui/data-table";
+import { Loading, Notice } from "@/components/ui/states";
 import { errorMessage } from "@/lib/api";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 interface Stats {
   total_agencies: number;
@@ -27,6 +31,7 @@ interface AgencySummary {
 }
 
 export default function AdminDashboard() {
+  const router = useRouter();
   const [stats, setStats] = useState<Stats | null>(null);
   const [agencies, setAgencies] = useState<AgencySummary[]>([]);
 
@@ -49,106 +54,43 @@ export default function AdminDashboard() {
 
   useEffect(() => { load(); }, [load]);
 
-  const statCards = stats
-    ? [
-        { label: "Total Agencies", value: stats.total_agencies, icon: "◈" },
-        { label: "Active Subscriptions", value: stats.active_subscriptions, icon: "●" },
-        { label: "MRR", value: `$${stats.mrr.toFixed(2)}`, icon: "$" },
-        { label: "Total Commission", value: `$${stats.total_commission_earned.toFixed(2)}`, icon: "◇" },
-      ]
-    : [];
-
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-      {error && <AdminLoadError message={error} onRetry={load} />}
-      {loading && <AdminLoading />}
-
-      {/* Stats */}
-      <div className="grid grid-cols-4 gap-4">
-        {statCards.map((s) => (
-          <div
-            key={s.label}
-            className="bg-[#111118] border border-white/10 rounded-xl p-5"
-          >
-            <div className="flex items-center gap-3 mb-2">
-              <span className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center text-sm">
-                {s.icon}
-              </span>
-              <span className="text-white/50 text-sm">{s.label}</span>
-            </div>
-            <div className="text-2xl font-bold text-white">{s.value}</div>
+    <AdminPage title="Dashboard">
+      {error && <Notice onRetry={load}>{error}</Notice>}
+      {loading && <Loading />}
+      {stats && (
+        <Stats
+          items={[
+            { label: "Total agencies", value: stats.total_agencies },
+            { label: "Active subscriptions", value: stats.active_subscriptions },
+            { label: "Monthly revenue", value: usd(stats.mrr) },
+            { label: "Total commission", value: usd(stats.total_commission_earned) },
+          ]}
+        />
+      )}
+      {!loading && !error && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Recent agencies</h2>
+            <Link href="/admin/agencies" className="py-3 font-medium text-brand underline-offset-2 hover:underline">View all</Link>
           </div>
-        ))}
-      </div>
-
-      {/* Recent agencies */}
-      <div className="bg-[#111118] border border-white/10 rounded-xl">
-        <div className="flex items-center justify-between p-5 border-b border-white/10">
-          <h2 className="text-white font-semibold">Recent Agencies</h2>
-          <Link
-            href="/admin/agencies"
-            className="text-blue-400 text-sm hover:text-blue-300"
-          >
-            View all
-          </Link>
-        </div>
-        <table className="w-full">
-          <thead>
-            <tr className="text-white/40 text-xs uppercase border-b border-white/5">
-              <th className="text-left px-5 py-3">Name</th>
-              <th className="text-left px-5 py-3">Email</th>
-              <th className="text-left px-5 py-3">Status</th>
-              <th className="text-left px-5 py-3">Accounts</th>
-              <th className="text-right px-5 py-3">Credit Balance</th>
-              <th className="text-right px-5 py-3">Joined</th>
-            </tr>
-          </thead>
-          <tbody>
-            {agencies.map((a) => (
-              <tr
-                key={a.id}
-                className="border-b border-white/5 hover:bg-white/[0.02]"
-              >
-                <td className="px-5 py-3 text-white text-sm"><Link href={`/admin/agencies/${a.id}`} className="hover:underline">{a.name}</Link></td>
-                <td className="px-5 py-3 text-white/60 text-sm">{a.email}</td>
-                <td className="px-5 py-3">
-                  <StatusBadge status={a.comped ? "comped" : a.subscription_status} />
-                </td>
-                <td className="px-5 py-3 text-white/60 text-sm">{a.account_count}</td>
-                <td className="px-5 py-3 text-white/60 text-sm text-right">
-                  ${a.credit_balance.toFixed(2)}
-                </td>
-                <td className="px-5 py-3 text-white/40 text-sm text-right">
-                  {a.created_at ? new Date(a.created_at).toLocaleDateString() : "-"}
-                </td>
-              </tr>
-            ))}
-            {!loading && !error && agencies.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-5 py-8 text-center text-white/30 text-sm">
-                  No agencies yet
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function StatusBadge({ status }: { status: string | null }) {
-  const colors: Record<string, string> = {
-    active: "bg-green-500/20 text-green-400",
-    past_due: "bg-yellow-500/20 text-yellow-400",
-    canceled: "bg-red-500/20 text-red-400",
-    trialing: "bg-gray-500/20 text-gray-400",
-  };
-  const cls = colors[status || ""] || "bg-gray-500/20 text-gray-500";
-  return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${cls}`}>
-      {status || "none"}
-    </span>
+          <DataTable
+            rows={agencies}
+            rowKey={(a) => a.id}
+            rowLabel={(a) => `Open ${a.name}`}
+            onRowClick={(a) => router.push(`/admin/agencies/${a.id}`)}
+            empty="No agencies yet"
+            columns={[
+              { label: "Name", primary: true, render: (a) => a.name },
+              { label: "Email", render: (a) => a.email },
+              { label: "Status", render: (a) => <StatusBadge status={a.comped ? "comped" : a.subscription_status} /> },
+              { label: "Accounts", align: "right", render: (a) => a.account_count },
+              { label: "Credit balance", align: "right", render: (a) => usd(a.credit_balance) },
+              { label: "Joined", align: "right", render: (a) => shortDate(a.created_at) },
+            ]}
+          />
+        </section>
+      )}
+    </AdminPage>
   );
 }

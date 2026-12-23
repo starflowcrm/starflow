@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LogoMark } from "@/components/Logo";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Notice } from "@/components/ui/states";
 import { adminAuthApi, setAdminToken } from "@/lib/adminApi";
 
 export default function AdminLoginPage() {
@@ -26,39 +31,21 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
-      <form
-        onSubmit={handleSubmit}
-        className="bg-[#111118] border border-white/10 rounded-xl p-8 w-full max-w-sm space-y-5"
-      >
-        <div className="text-center">
-          <h1 className="text-white text-xl font-bold">Starflow Admin</h1>
-          <p className="text-white/40 text-sm mt-1">Enter admin secret to continue</p>
+    <main className="flex min-h-app items-center justify-center px-5">
+      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5">
+        <div>
+          <LogoMark className="mb-5 h-10 w-10" />
+          <h1 className="text-2xl font-semibold">Starflow admin</h1>
         </div>
-
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm rounded-lg px-4 py-2">
-            {error}
-          </div>
-        )}
-
-        <input
-          type="password"
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-          placeholder="Admin secret key"
-          className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder:text-white/30 focus:outline-none focus:border-blue-500/50"
-          autoFocus
-        />
-
-        <button
-          type="submit"
-          disabled={loading || !secret}
-          className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium rounded-lg px-4 py-2.5 transition-colors"
-        >
-          {loading ? "Authenticating..." : "Enter Admin Panel"}
-        </button>
+        {error && <Notice>{error}</Notice>}
+        <div className="space-y-1.5">
+          <Label htmlFor="admin-secret">Admin secret</Label>
+          <PasswordInput id="admin-secret" autoComplete="current-password" value={secret} onChange={(e) => setSecret(e.target.value)} autoFocus />
+        </div>
+        <Button type="submit" size="lg" className="w-full" disabled={loading || !secret}>
+          {loading ? "Signing in..." : "Sign in"}
+        </Button>
       </form>
-    </div>
+    </main>
   );
 }

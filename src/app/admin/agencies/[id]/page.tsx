@@ -1,11 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { adminApi } from "@/lib/adminApi";
-import { AdminLoadError } from "@/components/admin/LoadState";
-import { useDialogFocus } from "@/components/ui/use-dialog-focus";
+import { AdminPage, shortDate, Stats, usd } from "@/components/admin/AdminPage";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input, Select } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Loading, Notice } from "@/components/ui/states";
 import { errorMessage, openImpersonation } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 interface AgencyDetail {
   id: number;
@@ -31,7 +41,6 @@ type Tab = "accounts" | "team" | "sales" | "topups";
 
 export default function AgencyDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const agencyId = Number(params.id);
   const [agency, setAgency] = useState<AgencyDetail | null>(null);
   const [tab, setTab] = useState<Tab>("accounts");
@@ -44,6 +53,7 @@ export default function AgencyDetailPage() {
   const [newStatus, setNewStatus] = useState("active");
 
   const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
 
   const load = useCallback(() => {
     setLoadError("");
@@ -56,6 +66,7 @@ export default function AgencyDetailPage() {
   const handleAdjustCredits = async () => {
     const amount = parseFloat(creditAmount);
     if (isNaN(amount) || !creditNote) return;
+    setActionError("");
     try {
       const res = await adminApi.adjustCredits(agencyId, amount, creditNote);
       setAgency((prev) => prev ? { ...prev, credit_balance: res.credit_balance } : prev);
@@ -63,338 +74,191 @@ export default function AgencyDetailPage() {
       setCreditAmount("");
       setCreditNote("");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed");
+      setActionError(errorMessage(err, "That did not work"));
     }
   };
 
   const handleSetStatus = async () => {
+    setActionError("");
     try {
       const res = await adminApi.setSubscriptionStatus(agencyId, newStatus);
       setAgency((prev) => prev ? { ...prev, subscription_status: res.subscription_status } : prev);
       setShowStatus(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed");
+      setActionError(errorMessage(err, "That did not work"));
     }
   };
 
   const handleImpersonate = async () => {
+    setActionError("");
     try {
       const res = await adminApi.impersonate(agencyId);
       const opened = openImpersonation({
         token: res.token, role: "agency", name: res.agency_name, agency_id: agencyId, user_id: agencyId,
       });
-      if (!opened) alert("The browser blocked the new tab. Allow pop-ups for this site and try again.");
+      if (!opened) setActionError("The browser blocked the new tab. Allow pop-ups for this site and try again.");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed");
+      setActionError(errorMessage(err, "That did not work"));
     }
   };
 
-  if (loadError) return <AdminLoadError message={loadError} onRetry={load} />;
-
-  if (!agency) {
-    return <div className="text-white/50">Loading...</div>;
-  }
+  if (loadError) return <Notice onRetry={load}>{loadError}</Notice>;
+  if (!agency) return <Loading />;
 
   const tabs: { key: Tab; label: string }[] = [
     { key: "accounts", label: `Accounts (${agency.accounts.length})` },
     { key: "team", label: `Team (${agency.chatters.length})` },
     { key: "sales", label: `Sales (${agency.sales.length})` },
-    { key: "topups", label: `Topups (${agency.topups.length})` },
+    { key: "topups", label: `Top-ups (${agency.topups.length})` },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <button onClick={() => router.push("/admin/agencies")} className="text-white/40 text-sm hover:text-white/60 mb-2 block">
-            &larr; Back to agencies
-          </button>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-white">{agency.name}</h1>
+    <>
+      <Link href="/admin/agencies" className="mb-2 inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="h-4 w-4" />
+        Agencies
+      </Link>
+      <AdminPage
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            {agency.name}
             <StatusBadge status={agency.comped ? "comped" : agency.subscription_status} />
-          </div>
-          <p className="text-white/40 text-sm mt-1">{agency.email}</p>
+          </span>
+        }
+        actions={<Button onClick={handleImpersonate}>Open as this agency</Button>}
+      >
+        <p className="!mt-1 break-all text-muted-foreground">{agency.email}</p>
+        {actionError && !showCredits && !showStatus && <Notice>{actionError}</Notice>}
+
+        <Stats
+          items={[
+            { label: "Credit balance", value: usd(agency.credit_balance) },
+            { label: "Total sales", value: usd(agency.total_sales_usd) },
+            { label: "Total commission", value: usd(agency.total_commission_usd) },
+            { label: "Accounts", value: agency.account_count },
+          ]}
+        />
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => { setActionError(""); setShowCredits(true); }}>Adjust credits</Button>
+          <Button
+            variant="secondary"
+            onClick={() => { setActionError(""); setNewStatus(agency.subscription_status || "active"); setShowStatus(true); }}
+          >
+            Set subscription status
+          </Button>
         </div>
-        <button
-          onClick={handleImpersonate}
-          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg px-4 py-2 transition-colors"
-        >
-          Impersonate
-        </button>
-      </div>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-4 gap-4">
-        {[
-          { label: "Credit Balance", value: `$${agency.credit_balance.toFixed(2)}` },
-          { label: "Total Sales", value: `$${agency.total_sales_usd.toFixed(2)}` },
-          { label: "Total Commission", value: `$${agency.total_commission_usd.toFixed(2)}` },
-          { label: "Accounts", value: agency.account_count },
-        ].map((s) => (
-          <div key={s.label} className="bg-[#111118] border border-white/10 rounded-xl p-4">
-            <div className="text-white/50 text-xs mb-1">{s.label}</div>
-            <div className="text-xl font-bold text-white">{s.value}</div>
+        <div className="space-y-4">
+          <div className="flex gap-1 overflow-x-auto border-b">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  "-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 font-medium focus-visible:ring-inset focus-visible:ring-offset-0",
+                  tab === t.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-        ))}
-      </div>
 
-      {/* Action buttons */}
-      <div className="flex gap-3">
-        <button
-          onClick={() => setShowCredits(true)}
-          className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-sm rounded-lg px-4 py-2 transition-colors"
-        >
-          Adjust Credits
-        </button>
-        <button
-          onClick={() => { setNewStatus(agency.subscription_status || "active"); setShowStatus(true); }}
-          className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-sm rounded-lg px-4 py-2 transition-colors"
-        >
-          Set Subscription Status
-        </button>
-      </div>
+          {tab === "accounts" && (
+            <DataTable
+              rows={agency.accounts}
+              rowKey={(a) => a.id}
+              empty="No accounts"
+              columns={[
+                { label: "Phone", primary: true, render: (a) => a.phone },
+                { label: "Name", render: (a) => a.display_name || "-" },
+                { label: "Username", render: (a) => (a.username ? `@${a.username}` : "-") },
+                { label: "Active", render: (a) => <Badge variant={a.is_active ? "success" : "destructive"}>{a.is_active ? "Yes" : "No"}</Badge> },
+                { label: "ID", align: "right", render: (a) => a.id },
+                { label: "Created", align: "right", render: (a) => shortDate(a.created_at) },
+              ]}
+            />
+          )}
+          {tab === "team" && (
+            <DataTable
+              rows={agency.chatters}
+              rowKey={(c) => c.id}
+              empty="No team members"
+              columns={[
+                { label: "Name", primary: true, render: (c) => c.name },
+                { label: "Email", render: (c) => c.email },
+                { label: "ID", align: "right", render: (c) => c.id },
+                { label: "Created", align: "right", render: (c) => shortDate(c.created_at) },
+              ]}
+            />
+          )}
+          {tab === "sales" && (
+            <DataTable
+              rows={agency.sales}
+              rowKey={(s) => s.id}
+              empty="No sales"
+              columns={[
+                { label: "Sale", primary: true, render: (s) => `#${s.id}` },
+                { label: "Stars", align: "right", render: (s) => s.star_count },
+                { label: "USD value", align: "right", render: (s) => usd(s.usd_value) },
+                { label: "Commission", align: "right", render: (s) => usd(s.commission_amount) },
+                { label: "Date", align: "right", render: (s) => shortDate(s.created_at) },
+              ]}
+            />
+          )}
+          {tab === "topups" && (
+            <DataTable
+              rows={agency.topups}
+              rowKey={(t) => t.id}
+              empty="No top-ups"
+              columns={[
+                { label: "Top-up", primary: true, render: (t) => `#${t.id}` },
+                { label: "Amount", align: "right", render: (t) => usd(t.amount_usd) },
+                { label: "Payment ID", render: (t) => <span className="break-all font-mono text-xs">{t.stripe_payment_intent_id}</span> },
+                { label: "Date", align: "right", render: (t) => shortDate(t.created_at) },
+              ]}
+            />
+          )}
+        </div>
+      </AdminPage>
 
-      {/* Credits modal */}
-      {showCredits && (
-        <Modal onClose={() => setShowCredits(false)} title="Adjust Credits">
+      <Dialog open={showCredits} onOpenChange={setShowCredits}>
+        <DialogContent className="md:max-w-sm">
+          <DialogHeader><DialogTitle>Adjust credits</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div>
-              <label htmlFor="credit-amount" className="text-white/50 text-xs block mb-1">Amount (positive to add, negative to deduct)</label>
-              <input
-                id="credit-amount"
-                type="number"
-                step="0.01"
-                value={creditAmount}
-                onChange={(e) => setCreditAmount(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500/50"
-                placeholder="e.g. 50.00 or -10.00"
-              />
+            {actionError && <Notice>{actionError}</Notice>}
+            <div className="space-y-1.5">
+              <Label htmlFor="credit-amount">Amount in dollars</Label>
+              <Input id="credit-amount" type="number" step="0.01" value={creditAmount} onChange={(e) => setCreditAmount(e.target.value)} placeholder="50.00 or -10.00" />
+              <p className="text-xs text-muted-foreground">Positive adds, negative deducts.</p>
             </div>
-            <div>
-              <label htmlFor="credit-note" className="text-white/50 text-xs block mb-1">Note</label>
-              <input
-                id="credit-note"
-                type="text"
-                value={creditNote}
-                onChange={(e) => setCreditNote(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500/50"
-                placeholder="Reason for adjustment"
-              />
+            <div className="space-y-1.5">
+              <Label htmlFor="credit-note">Note</Label>
+              <Input id="credit-note" value={creditNote} onChange={(e) => setCreditNote(e.target.value)} placeholder="Reason for the change" />
             </div>
-            <button
-              onClick={handleAdjustCredits}
-              disabled={!creditAmount || !creditNote}
-              className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg px-4 py-2 transition-colors"
-            >
-              Apply
-            </button>
+            <Button className="w-full" onClick={handleAdjustCredits} disabled={!creditAmount || !creditNote}>Apply</Button>
           </div>
-        </Modal>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* Status modal */}
-      {showStatus && (
-        <Modal onClose={() => setShowStatus(false)} title="Set Subscription Status">
+      <Dialog open={showStatus} onOpenChange={setShowStatus}>
+        <DialogContent className="md:max-w-sm">
+          <DialogHeader><DialogTitle>Set subscription status</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <select
-              aria-label="Subscription status"
-              value={newStatus}
-              onChange={(e) => setNewStatus(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500/50"
-            >
+            {actionError && <Notice>{actionError}</Notice>}
+            <Select aria-label="Subscription status" value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
               <option value="active">Active</option>
               <option value="trialing">Trialing</option>
-              <option value="past_due">Past Due</option>
+              <option value="past_due">Past due</option>
               <option value="canceled">Canceled</option>
-            </select>
-            <button
-              onClick={handleSetStatus}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg px-4 py-2 transition-colors"
-            >
-              Update Status
-            </button>
+            </Select>
+            <Button className="w-full" onClick={handleSetStatus}>Update status</Button>
           </div>
-        </Modal>
-      )}
-
-      {/* Tabs */}
-      <div className="bg-[#111118] border border-white/10 rounded-xl overflow-hidden">
-        <div className="flex border-b border-white/10">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`px-5 py-3 text-sm font-medium transition-colors ${
-                tab === t.key
-                  ? "text-blue-400 border-b-2 border-blue-400"
-                  : "text-white/50 hover:text-white/70"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="p-0">
-          {tab === "accounts" && (
-            <table className="w-full">
-              <thead>
-                <tr className="text-white/40 text-xs uppercase border-b border-white/5">
-                  <th className="text-left px-5 py-3">ID</th>
-                  <th className="text-left px-5 py-3">Phone</th>
-                  <th className="text-left px-5 py-3">Display Name</th>
-                  <th className="text-left px-5 py-3">Username</th>
-                  <th className="text-left px-5 py-3">Active</th>
-                  <th className="text-right px-5 py-3">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {agency.accounts.map((acc) => (
-                  <tr key={acc.id} className="border-b border-white/5">
-                    <td className="px-5 py-3 text-white/60 text-sm">{acc.id}</td>
-                    <td className="px-5 py-3 text-white text-sm">{acc.phone}</td>
-                    <td className="px-5 py-3 text-white/60 text-sm">{acc.display_name || "-"}</td>
-                    <td className="px-5 py-3 text-white/60 text-sm">{acc.username ? `@${acc.username}` : "-"}</td>
-                    <td className="px-5 py-3 text-sm">
-                      <span className={acc.is_active ? "text-green-400" : "text-red-400"}>
-                        {acc.is_active ? "Yes" : "No"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-white/40 text-sm text-right">
-                      {acc.created_at ? new Date(acc.created_at).toLocaleDateString() : "-"}
-                    </td>
-                  </tr>
-                ))}
-                {agency.accounts.length === 0 && (
-                  <tr><td colSpan={6} className="px-5 py-8 text-center text-white/30 text-sm">No accounts</td></tr>
-                )}
-              </tbody>
-            </table>
-          )}
-
-          {tab === "team" && (
-            <table className="w-full">
-              <thead>
-                <tr className="text-white/40 text-xs uppercase border-b border-white/5">
-                  <th className="text-left px-5 py-3">ID</th>
-                  <th className="text-left px-5 py-3">Name</th>
-                  <th className="text-left px-5 py-3">Email</th>
-                  <th className="text-right px-5 py-3">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {agency.chatters.map((c) => (
-                  <tr key={c.id} className="border-b border-white/5">
-                    <td className="px-5 py-3 text-white/60 text-sm">{c.id}</td>
-                    <td className="px-5 py-3 text-white text-sm">{c.name}</td>
-                    <td className="px-5 py-3 text-white/60 text-sm">{c.email}</td>
-                    <td className="px-5 py-3 text-white/40 text-sm text-right">
-                      {c.created_at ? new Date(c.created_at).toLocaleDateString() : "-"}
-                    </td>
-                  </tr>
-                ))}
-                {agency.chatters.length === 0 && (
-                  <tr><td colSpan={4} className="px-5 py-8 text-center text-white/30 text-sm">No team members</td></tr>
-                )}
-              </tbody>
-            </table>
-          )}
-
-          {tab === "sales" && (
-            <table className="w-full">
-              <thead>
-                <tr className="text-white/40 text-xs uppercase border-b border-white/5">
-                  <th className="text-left px-5 py-3">ID</th>
-                  <th className="text-right px-5 py-3">Stars</th>
-                  <th className="text-right px-5 py-3">USD Value</th>
-                  <th className="text-right px-5 py-3">Commission</th>
-                  <th className="text-right px-5 py-3">Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {agency.sales.map((s) => (
-                  <tr key={s.id} className="border-b border-white/5">
-                    <td className="px-5 py-3 text-white/60 text-sm">{s.id}</td>
-                    <td className="px-5 py-3 text-white text-sm text-right">{s.star_count}</td>
-                    <td className="px-5 py-3 text-white/60 text-sm text-right">${s.usd_value.toFixed(2)}</td>
-                    <td className="px-5 py-3 text-white/60 text-sm text-right">${s.commission_amount.toFixed(2)}</td>
-                    <td className="px-5 py-3 text-white/40 text-sm text-right">
-                      {s.created_at ? new Date(s.created_at).toLocaleDateString() : "-"}
-                    </td>
-                  </tr>
-                ))}
-                {agency.sales.length === 0 && (
-                  <tr><td colSpan={5} className="px-5 py-8 text-center text-white/30 text-sm">No sales</td></tr>
-                )}
-              </tbody>
-            </table>
-          )}
-
-          {tab === "topups" && (
-            <table className="w-full">
-              <thead>
-                <tr className="text-white/40 text-xs uppercase border-b border-white/5">
-                  <th className="text-left px-5 py-3">ID</th>
-                  <th className="text-right px-5 py-3">Amount</th>
-                  <th className="text-left px-5 py-3">Payment Intent</th>
-                  <th className="text-right px-5 py-3">Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {agency.topups.map((t) => (
-                  <tr key={t.id} className="border-b border-white/5">
-                    <td className="px-5 py-3 text-white/60 text-sm">{t.id}</td>
-                    <td className="px-5 py-3 text-white text-sm text-right">${t.amount_usd.toFixed(2)}</td>
-                    <td className="px-5 py-3 text-white/40 text-sm font-mono text-xs">{t.stripe_payment_intent_id}</td>
-                    <td className="px-5 py-3 text-white/40 text-sm text-right">
-                      {t.created_at ? new Date(t.created_at).toLocaleDateString() : "-"}
-                    </td>
-                  </tr>
-                ))}
-                {agency.topups.length === 0 && (
-                  <tr><td colSpan={4} className="px-5 py-8 text-center text-white/30 text-sm">No topups</td></tr>
-                )}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatusBadge({ status }: { status: string | null }) {
-  const colors: Record<string, string> = {
-    active: "bg-green-500/20 text-green-400",
-    past_due: "bg-yellow-500/20 text-yellow-400",
-    canceled: "bg-red-500/20 text-red-400",
-    trialing: "bg-gray-500/20 text-gray-400",
-  };
-  const cls = colors[status || ""] || "bg-gray-500/20 text-gray-500";
-  return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${cls}`}>
-      {status || "none"}
-    </span>
-  );
-}
-
-function Modal({ onClose, title, children }: { onClose: () => void; title: string; children: React.ReactNode }) {
-  const panelRef = useDialogFocus(true, onClose);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        className="bg-[#111118] border border-white/10 rounded-xl p-6 w-full max-w-sm"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-white font-semibold mb-4">{title}</h3>
-        {children}
-      </div>
-    </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

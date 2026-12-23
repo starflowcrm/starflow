@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { adminApi } from "@/lib/adminApi";
-import { AdminLoadError, AdminLoading } from "@/components/admin/LoadState";
+import { AdminPage, shortDate, usd } from "@/components/admin/AdminPage";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { DataTable } from "@/components/ui/data-table";
+import { Loading, Notice } from "@/components/ui/states";
+import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api";
 
 interface Agency {
@@ -49,93 +52,38 @@ export default function AgenciesPage() {
       a.email.toLowerCase().includes(search.toLowerCase())
   );
 
+  const monthly = (a: Agency) =>
+    a.subscription_status === "active" && !a.comped ? 29.99 + Math.max(0, a.account_count - 1) * 4.99 : 0;
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-white">Agencies</h1>
-        <input
-          type="text"
-          aria-label="Search agencies"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name or email..."
-          className="bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-blue-500/50 w-72"
+    <AdminPage
+      title="Agencies"
+      actions={
+        <Input type="search" aria-label="Search agencies" value={search} onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by name or email" className="md:w-72" />
+      }
+    >
+      {error && <Notice onRetry={load}>{error}</Notice>}
+      {loading && <Loading />}
+      {!loading && !error && (
+        <DataTable
+          rows={filtered}
+          rowKey={(a) => a.id}
+          rowLabel={(a) => `Open ${a.name}`}
+          onRowClick={(a) => router.push(`/admin/agencies/${a.id}`)}
+          empty={search ? "No agencies match your search" : "No agencies yet"}
+          columns={[
+            { label: "Name", primary: true, render: (a) => a.name },
+            { label: "Email", render: (a) => a.email },
+            { label: "Status", render: (a) => <StatusBadge status={a.comped ? "comped" : a.subscription_status} /> },
+            { label: "Accounts", align: "right", render: (a) => a.account_count },
+            { label: "Team", align: "right", render: (a) => a.team_member_count },
+            { label: "Credit balance", align: "right", render: (a) => usd(a.credit_balance) },
+            { label: "Monthly", align: "right", render: (a) => usd(monthly(a)) },
+            { label: "Joined", align: "right", render: (a) => shortDate(a.created_at) },
+          ]}
         />
-      </div>
-
-      {error && <AdminLoadError message={error} onRetry={load} />}
-      {loading && <AdminLoading />}
-
-      <div className="bg-[#111118] border border-white/10 rounded-xl overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="text-white/40 text-xs uppercase border-b border-white/5">
-              <th className="text-left px-5 py-3">Name</th>
-              <th className="text-left px-5 py-3">Email</th>
-              <th className="text-left px-5 py-3">Status</th>
-              <th className="text-center px-5 py-3">Accounts</th>
-              <th className="text-center px-5 py-3">Team</th>
-              <th className="text-right px-5 py-3">Credit Balance</th>
-              <th className="text-right px-5 py-3">MRR</th>
-              <th className="text-right px-5 py-3">Joined</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((a) => {
-              const extra = Math.max(0, a.account_count - 1);
-              const mrrContrib = a.subscription_status === "active" && !a.comped ? 29.99 + extra * 4.99 : 0;
-              return (
-                <tr
-                  key={a.id}
-                  onClick={() => router.push(`/admin/agencies/${a.id}`)}
-                  className="border-b border-white/5 hover:bg-white/[0.02] cursor-pointer"
-                >
-                  <td className="px-5 py-3 text-white text-sm font-medium">
-                    <Link href={`/admin/agencies/${a.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{a.name}</Link>
-                  </td>
-                  <td className="px-5 py-3 text-white/60 text-sm">{a.email}</td>
-                  <td className="px-5 py-3">
-                    <StatusBadge status={a.comped ? "comped" : a.subscription_status} />
-                  </td>
-                  <td className="px-5 py-3 text-white/60 text-sm text-center">{a.account_count}</td>
-                  <td className="px-5 py-3 text-white/60 text-sm text-center">{a.team_member_count}</td>
-                  <td className="px-5 py-3 text-white/60 text-sm text-right">
-                    ${a.credit_balance.toFixed(2)}
-                  </td>
-                  <td className="px-5 py-3 text-white/60 text-sm text-right">
-                    ${mrrContrib.toFixed(2)}
-                  </td>
-                  <td className="px-5 py-3 text-white/40 text-sm text-right">
-                    {a.created_at ? new Date(a.created_at).toLocaleDateString() : "-"}
-                  </td>
-                </tr>
-              );
-            })}
-            {!loading && !error && filtered.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-5 py-8 text-center text-white/30 text-sm">
-                  {search ? "No agencies match your search" : "No agencies yet"}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function StatusBadge({ status }: { status: string | null }) {
-  const colors: Record<string, string> = {
-    active: "bg-green-500/20 text-green-400",
-    past_due: "bg-yellow-500/20 text-yellow-400",
-    canceled: "bg-red-500/20 text-red-400",
-    trialing: "bg-gray-500/20 text-gray-400",
-  };
-  const cls = colors[status || ""] || "bg-gray-500/20 text-gray-500";
-  return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${cls}`}>
-      {status || "none"}
-    </span>
+      )}
+    </AdminPage>
   );
 }

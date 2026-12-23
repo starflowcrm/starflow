@@ -19,7 +19,13 @@ export interface Conversation {
   assigned_chatter_id: number | null;
   status: string;
   unread_count: number;
+  nickname?: string | null;
+  tags?: string[];
+  read_outbox_max_id?: number | null;
 }
+
+/** The team's nickname for a fan when there is one, else the Telegram name. */
+export const fanName = (conv: Conversation) => conv.nickname || conv.peer_name || "Unknown";
 
 export interface AccountInfo {
   id: number;
@@ -152,15 +158,21 @@ export function ConversationList({
   conversations,
   selectedId,
   onSelect,
+  emptyTitle = "No conversations yet",
+  emptyText = "Chats show up here as soon as a fan writes to this account.",
+  myChatterId = null,
 }: {
   conversations: Conversation[];
   selectedId: number | null;
   onSelect: (conv: Conversation) => void;
+  emptyTitle?: string;
+  emptyText?: string;
+  myChatterId?: number | null;
 }) {
   if (conversations.length === 0) {
     return (
-      <EmptyState title="No conversations yet" className="py-10">
-        Chats show up here as soon as a fan writes to this account.
+      <EmptyState title={emptyTitle} className="py-10">
+        {emptyText}
       </EmptyState>
     );
   }
@@ -186,13 +198,15 @@ export function ConversationList({
                 <Avatar name={conv.peer_name} className="h-11 w-11" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
-                    <span className={cn("truncate", unread ? "font-semibold" : "font-medium")}>{conv.peer_name || "Unknown"}</span>
+                    <span className={cn("truncate", unread ? "font-semibold" : "font-medium")}>{fanName(conv)}</span>
                     <span className={cn("shrink-0 text-xs tabular-nums", unread ? "text-brand" : "text-muted-foreground")}>
                       {formatTime(conv.last_message_at)}
                     </span>
                   </span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
                     <span className={cn("truncate", unread ? "text-foreground" : "text-muted-foreground")}>{preview(conv)}</span>
+                    {conv.status === "closed" && <span className="shrink-0 text-xs text-muted-foreground">Closed</span>}
+                    {myChatterId !== null && conv.assigned_chatter_id === myChatterId && <span className="shrink-0 text-xs text-info">Mine</span>}
                     <UnreadBadge count={conv.unread_count} />
                   </span>
                 </span>

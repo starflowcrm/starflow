@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { Bell, BellOff, CheckCircle2, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar, accountColor } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,15 +14,22 @@ import {
   type Conversation,
   type AccountInfo,
 } from "@/components/ConversationList";
-import { MessageThread, type Message } from "@/components/MessageThread";
+import { MessageThread, messageSummary, type Message } from "@/components/MessageThread";
 import { ReplyBox } from "@/components/ReplyBox";
+import { FanProfile } from "@/components/FanProfile";
+import { SavedRepliesDialog } from "@/components/SavedRepliesDialog";
+import { Input, Select } from "@/components/ui/input";
+import { fanName } from "@/components/ConversationList";
 import { SendLockedModal } from "@/components/SendLockedModal";
 import {
   getAuthData,
   conversationsApi,
   messagesApi,
   accountsApi,
+  chattersApi,
+  savedRepliesApi,
   errorMessage,
+  type SavedReply,
 } from "@/lib/api";
 import { starflowWS } from "@/lib/ws";
 import { cn } from "@/lib/utils";
@@ -37,6 +44,44 @@ function mergeMessages(current: Message[], incoming: Message[]): Message[] {
   return Array.from(byId.values()).sort(
     (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id - b.id
   );
+}
+
+type Filter = "all" | "unread" | "unassigned" | "mine" | "closed";
+
+interface SearchResults {
+  conversations: Conversation[];
+  messages: { message: Message; conversation: Conversation }[];
+}
+
+interface ChatterOption {
+  id: number;
+  name: string;
+  is_active?: boolean;
+  assigned_accounts: { id: number }[];
+}
+
+const NOTIFY_KEY = "starflow_notify";
+
+/** A short, soft two-tone chime. No sound file needed. */
+function chime() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    [660, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + i * 0.12 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.12 + 0.25);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.12);
+      osc.stop(ctx.currentTime + i * 0.12 + 0.3);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1000);
+  } catch {
+    // No audio on this device
+  }
 }
 
 export default function InboxPage() {
@@ -57,6 +102,21 @@ export default function InboxPage() {
   // The WS handler is registered once; a ref avoids it closing over a stale
   // selected conversation.
   const selectedConvIdRef = useRef<number | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResults | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
+  const [repliesDialogOpen, setRepliesDialogOpen] = useState(false);
+  const [chatters, setChatters] = useState<ChatterOption[]>([]);
+  const [notify, setNotify] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const notifyRef = useRef(false);
+  const conversationsRef = useRef<Conversation[]>([]);
+  const accountsRef = useRef<AccountInfo[]>([]);
 
   useEffect(() => {
     const authData = getAuthData();
@@ -74,6 +134,12 @@ export default function InboxPage() {
       setConversations(
         data.map((c) => (c.id === selectedConvIdRef.current ? { ...c, unread_count: 0 } : c))
       );
+      // Keep the open chat's header in step (assignment, status, read receipts)
+      setSelectedConv((prev) => {
+        if (!prev) return prev;
+        const fresh = data.find((c) => c.id === prev.id);
+        return fresh ? { ...fresh, unread_count: 0 } : prev;
+      });
       setListError("");
     } catch (err) {
       setListError(errorMessage(err, "Could not load conversations"));
@@ -119,12 +185,64 @@ export default function InboxPage() {
     }
   }, []);
 
+  const loadSavedReplies = useCallback(() => {
+    savedRepliesApi.list().then(setSavedReplies).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!auth) return;
     Promise.all([loadConversations(), loadAccounts()]).finally(() =>
       setLoading(false)
     );
-  }, [auth, loadConversations, loadAccounts]);
+    loadSavedReplies();
+    if (auth.role === "agency") chattersApi.list().then(setChatters).catch(() => {});
+    const wanted = localStorage.getItem(NOTIFY_KEY) === "1";
+    setNotify(wanted);
+    notifyRef.current = wanted;
+  }, [auth, loadConversations, loadAccounts, loadSavedReplies]);
+
+  useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
+  useEffect(() => { accountsRef.current = accounts; }, [accounts]);
+
+  // Unread count in the tab title
+  const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations]);
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\+?\)\s*/, "");
+    document.title = totalUnread > 0 ? `(${totalUnread > 99 ? "99+" : totalUnread}) ${base}` : base;
+    return () => { document.title = document.title.replace(/^\(\d+\+?\)\s*/, ""); };
+  }, [totalUnread]);
+
+  const toggleNotify = async () => {
+    if (notify) {
+      setNotify(false);
+      notifyRef.current = false;
+      localStorage.setItem(NOTIFY_KEY, "0");
+      return;
+    }
+    // Asked only after this tap, never on page load
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch { /* sound still works */ }
+    }
+    setNotify(true);
+    notifyRef.current = true;
+    localStorage.setItem(NOTIFY_KEY, "1");
+    chime();
+  };
+
+  // Search fan names, usernames and message text
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) { setResults(null); setSearching(false); return; }
+    setSearching(true);
+    let stale = false;
+    const timer = setTimeout(() => {
+      conversationsApi.search(q)
+        .then((data: SearchResults) => { if (!stale) setResults(data); })
+        .catch(() => { if (!stale) setResults({ conversations: [], messages: [] }); })
+        .finally(() => { if (!stale) setSearching(false); });
+    }, 300);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [query]);
 
   // WebSocket
   useEffect(() => {
@@ -142,6 +260,25 @@ export default function InboxPage() {
           if (!msg.is_outgoing) conversationsApi.markRead(convId).catch(() => {});
         }
 
+        // Opt-in alert: sound, plus a browser notification when the tab is hidden.
+        // It names the account and the fan, never the message text.
+        if (!msg.is_outgoing && notifyRef.current && (document.hidden || selectedConvIdRef.current !== convId)) {
+          chime();
+          if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            const conv = conversationsRef.current.find((c) => c.id === convId);
+            const acc = conv && accountsRef.current.find((a) => a.id === conv.telegram_account_id);
+            const who = conv ? fanName(conv) : msg.sender_name || "a fan";
+            try {
+              const note = new Notification(`New message from ${who}`, {
+                body: acc ? `On ${acc.display_name || acc.phone}` : undefined,
+                tag: `conv-${convId}`,
+                icon: "/icons/icon-192.png",
+              });
+              note.onclick = () => { window.focus(); note.close(); };
+            } catch { /* some phones only allow these from the installed app */ }
+          }
+        }
+
         loadConversations();
       }
     );
@@ -155,7 +292,7 @@ export default function InboxPage() {
       const convId = data.conversation_id as number;
       setMessages((prev) => {
         if (selectedConvIdRef.current !== convId) return prev;
-        return prev.map((m) => m.id === msg.id ? { ...m, text: msg.text } : m);
+        return prev.map((m) => m.id === msg.id ? { ...m, ...msg } : m);
       });
     });
 
@@ -178,12 +315,19 @@ export default function InboxPage() {
     };
   }, [auth, loadConversations, loadAccounts, loadThread]);
 
+  const myChatterId = auth?.role === "chatter" ? auth.user_id : null;
+
   const filteredConversations = useMemo(() => {
-    if (!selectedAccountId) return conversations;
-    return conversations.filter(
-      (c) => c.telegram_account_id === selectedAccountId
-    );
-  }, [conversations, selectedAccountId]);
+    return conversations.filter((c) => {
+      if (selectedAccountId && c.telegram_account_id !== selectedAccountId) return false;
+      if (filter === "closed") return c.status === "closed";
+      if (c.status === "closed") return false;
+      if (filter === "unread") return c.unread_count > 0 || c.id === selectedConv?.id;
+      if (filter === "unassigned") return c.assigned_chatter_id === null;
+      if (filter === "mine") return c.assigned_chatter_id === myChatterId;
+      return true;
+    });
+  }, [conversations, selectedAccountId, filter, myChatterId, selectedConv?.id]);
 
   const conversationCounts = useMemo(() => {
     const map = new Map<number, { total: number; unread: number }>();
@@ -207,6 +351,9 @@ export default function InboxPage() {
     selectedConvIdRef.current = null;
     setThreadError("");
     setThreadLoading(false);
+    setReplyTo(null);
+    setProfileOpen(false);
+    setActionError("");
   };
 
   const handleSelectAccount = (accountId: number) => {
@@ -218,8 +365,61 @@ export default function InboxPage() {
     if (selectedConvIdRef.current === conv.id) return;
     setSelectedConv(conv);
     selectedConvIdRef.current = conv.id;
+    setSelectedAccountId(conv.telegram_account_id);
     setLoadingOlder(false);
+    setReplyTo(null);
+    setActionError("");
     loadThread(conv.id);
+    // A person opened this chat, so clear its badge here. Telegram is not told.
+    if (conv.unread_count > 0) conversationsApi.markRead(conv.id).catch(() => {});
+  };
+
+  // Desktop extra: Alt + arrows move between chats, Ctrl or Cmd + K jumps to search
+  const moveRef = useRef<(step: number) => void>(() => {});
+  moveRef.current = (step: number) => {
+    if (filteredConversations.length === 0) return;
+    const at = filteredConversations.findIndex((c) => c.id === selectedConvIdRef.current);
+    const next = filteredConversations[Math.max(0, Math.min(filteredConversations.length - 1, at + step))];
+    if (next) handleSelectConversation(next);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        moveRef.current(e.key === "ArrowDown" ? 1 : -1);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const applyConversation = (conv: Conversation) => {
+    setConversations((prev) => prev.map((c) => (c.id === conv.id ? { ...c, ...conv, unread_count: c.unread_count } : c)));
+    setSelectedConv((prev) => (prev && prev.id === conv.id ? { ...prev, ...conv, unread_count: 0 } : prev));
+  };
+
+  const runAction = async (action: () => Promise<{ conversation?: Conversation } | undefined>, fallback: string) => {
+    setActionError("");
+    try {
+      const res = await action();
+      if (res?.conversation) applyConversation(res.conversation);
+      else loadConversations();
+    } catch (err) {
+      setActionError(errorMessage(err, fallback));
+    }
+  };
+
+  const handleAssign = (chatterId: number | null) => {
+    if (!selectedConv) return;
+    runAction(() => conversationsApi.assign(selectedConv.id, chatterId), "Could not change who has this chat");
+  };
+
+  const handleStatus = (status: "open" | "closed") => {
+    if (!selectedConv) return;
+    runAction(() => conversationsApi.update(selectedConv.id, { status }), "Could not change the status");
   };
 
   const handleLoadOlder = async () => {
@@ -247,8 +447,30 @@ export default function InboxPage() {
 
   const handleSend = async (text: string) => {
     if (!selectedConv) return;
-    addSentMessage(await messagesApi.send(selectedConv.id, text));
+    addSentMessage(await messagesApi.send(selectedConv.id, text, replyTo?.id));
+    setReplyTo(null);
   };
+
+  const handleSendMedia = async (file: File, caption: string) => {
+    if (!selectedConv) return;
+    addSentMessage(await messagesApi.sendMedia(selectedConv.id, file, caption));
+    setReplyTo(null);
+  };
+
+  const accountChatters = useMemo(
+    () => selectedConv
+      ? chatters.filter((c) => c.is_active !== false && c.assigned_accounts.some((a) => a.id === selectedConv.telegram_account_id))
+      : [],
+    [chatters, selectedConv]
+  );
+
+  const filters: { key: Filter; label: string }[] = [
+    { key: "all", label: "Open" },
+    { key: "unread", label: "Unread" },
+    { key: "unassigned", label: "Unassigned" },
+    ...(myChatterId !== null ? [{ key: "mine" as Filter, label: "Mine" }] : []),
+    { key: "closed", label: "Closed" },
+  ];
 
   const canManage = auth?.role === "agency";
   const showConnect = canManage && !loading && !listError && accounts.length === 0 && conversations.length === 0;
@@ -288,11 +510,120 @@ export default function InboxPage() {
                 {listError}
               </Notice>
             )}
-            <ConversationList
-              conversations={filteredConversations}
-              selectedId={selectedConv?.id ?? null}
-              onSelect={handleSelectConversation}
-            />
+            <div className="shrink-0 space-y-2 border-b px-3 py-2">
+              <div className="flex items-center gap-1">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    ref={searchRef}
+                    type="search"
+                    enterKeyHint="search"
+                    aria-label="Search fans and messages"
+                    placeholder="Search fans and messages"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
+                    className="pl-9"
+                  />
+                </div>
+                {query ? (
+                  <Button variant="ghost" size="icon" onClick={() => setQuery("")} aria-label="Clear search"><X /></Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={toggleNotify}
+                    aria-pressed={notify}
+                    aria-label={notify ? "Turn off new message alerts" : "Turn on new message alerts"}
+                    title={notify ? "Alerts are on: a sound, and a notification when this tab is in the background" : "Turn on a sound and a notification for new messages"}
+                    className={notify ? "text-info" : undefined}
+                  >
+                    {notify ? <Bell /> : <BellOff />}
+                  </Button>
+                )}
+              </div>
+              {!results && !searching && (
+                <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain" role="group" aria-label="Filter conversations">
+                  {filters.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      aria-pressed={filter === f.key}
+                      onClick={() => setFilter(f.key)}
+                      className={cn(
+                        "h-9 shrink-0 rounded-full border px-3 text-sm transition-colors",
+                        filter === f.key ? "border-info bg-info/15 font-medium text-info" : "text-muted-foreground hover:bg-accent/60"
+                      )}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {results || searching ? (
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {!results ? (
+                  <Loading>Searching...</Loading>
+                ) : results.conversations.length === 0 && results.messages.length === 0 ? (
+                  <EmptyState title="Nothing found" className="py-10">No fan or message matches that search.</EmptyState>
+                ) : (
+                  <>
+                    {results.conversations.length > 0 && (
+                      <>
+                        <div className="px-4 pt-3 text-xs font-medium text-muted-foreground">Fans</div>
+                        <ul className="p-2">
+                          {results.conversations.map((conv) => (
+                            <li key={conv.id}>
+                              <button type="button" onClick={() => handleSelectConversation(conv)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent/60">
+                                <Avatar name={conv.peer_name} />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-medium">{fanName(conv)}</span>
+                                  <span className="block truncate text-xs text-muted-foreground">
+                                    {conv.peer_username ? `@${conv.peer_username}` : conv.peer_name}
+                                  </span>
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    {results.messages.length > 0 && (
+                      <>
+                        <div className="px-4 pt-3 text-xs font-medium text-muted-foreground">Messages</div>
+                        <ul className="p-2">
+                          {results.messages.map(({ message, conversation }) => (
+                            <li key={message.id}>
+                              <button type="button" onClick={() => handleSelectConversation(conversation)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-accent/60">
+                                <span className="flex items-baseline justify-between gap-2">
+                                  <span className="truncate font-medium">{fanName(conversation)}</span>
+                                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                    {new Date(message.timestamp).toLocaleDateString([], { month: "short", day: "numeric", year: "2-digit" })}
+                                  </span>
+                                </span>
+                                <span className="line-clamp-2 text-sm text-muted-foreground">
+                                  {message.is_outgoing ? "You: " : ""}{message.text}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : (
+              <ConversationList
+                conversations={filteredConversations}
+                selectedId={selectedConv?.id ?? null}
+                onSelect={handleSelectConversation}
+                myChatterId={myChatterId}
+                emptyTitle={filter === "all" ? "No conversations yet" : "Nothing here"}
+                emptyText={filter === "all" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this filter right now."}
+              />
+            )}
           </section>
 
           <section aria-label="Chat" className={cn("flex min-w-0 flex-1 flex-col", !selectedConv && "max-md:hidden")}>
@@ -306,7 +637,7 @@ export default function InboxPage() {
                     <Avatar name={selectedConv.peer_name} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-2">
-                        <h2 className="truncate font-sans text-base font-semibold">{selectedConv.peer_name}</h2>
+                        <h2 className="truncate font-sans text-base font-semibold">{fanName(selectedConv)}</h2>
                         {selectedConv.peer_username && (
                           <span className="truncate text-muted-foreground max-md:hidden">@{selectedConv.peer_username}</span>
                         )}
@@ -321,7 +652,37 @@ export default function InboxPage() {
                         </div>
                       )}
                     </div>
+                    {canManage ? (
+                      accountChatters.length > 0 && (
+                        <Select
+                          aria-label="Assigned chatter"
+                          value={selectedConv.assigned_chatter_id ?? ""}
+                          onChange={(e) => handleAssign(e.target.value ? Number(e.target.value) : null)}
+                          className="h-10 w-36 max-md:w-28"
+                        >
+                          <option value="">Unassigned</option>
+                          {accountChatters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </Select>
+                      )
+                    ) : selectedConv.assigned_chatter_id === null ? (
+                      <Button variant="outline" size="sm" onClick={() => handleAssign(myChatterId)}>Take</Button>
+                    ) : selectedConv.assigned_chatter_id === myChatterId ? (
+                      <Button variant="outline" size="sm" onClick={() => handleAssign(null)}>Release</Button>
+                    ) : null}
+                    {selectedConv.status === "closed" ? (
+                      <Button variant="ghost" size="icon" onClick={() => handleStatus("open")} aria-label="Reopen this chat" title="Reopen this chat"><RotateCcw /></Button>
+                    ) : (
+                      <Button variant="ghost" size="icon" onClick={() => handleStatus("closed")} aria-label="Mark this chat closed" title="Mark this chat closed"><CheckCircle2 /></Button>
+                    )}
+                    <Button variant="ghost" size="icon" onClick={() => setProfileOpen(true)} aria-label="Fan profile" title="Fan profile"><UserRound /></Button>
                   </div>
+                  {(selectedConv.tags?.length || selectedConv.status === "closed") ? (
+                    <div className="flex flex-wrap gap-1.5 px-4 pb-2 md:px-6">
+                      {selectedConv.status === "closed" && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Closed</span>}
+                      {selectedConv.tags?.map((tag) => <span key={tag} className="rounded-full bg-info/15 px-2 py-0.5 text-xs text-info">{tag}</span>)}
+                    </div>
+                  ) : null}
+                  {actionError && <Notice className="mx-3 mb-2">{actionError}</Notice>}
                 </header>
 
                 <MessageThread
@@ -334,9 +695,36 @@ export default function InboxPage() {
                   hasOlder={hasOlder}
                   loadingOlder={loadingOlder}
                   onLoadOlder={handleLoadOlder}
+                  readUpTo={selectedConv.read_outbox_max_id}
+                  onReply={setReplyTo}
                 />
 
-                <ReplyBox key={`reply-${selectedConv.id}`} onSend={handleSend} onSendLocked={() => setLockedModalOpen(true)} />
+                <ReplyBox
+                  key={`reply-${selectedConv.id}`}
+                  onSend={handleSend}
+                  onSendMedia={handleSendMedia}
+                  onSendLocked={() => setLockedModalOpen(true)}
+                  fanName={selectedConv.nickname || selectedConv.peer_name}
+                  savedReplies={savedReplies}
+                  onManageReplies={canManage ? () => setRepliesDialogOpen(true) : undefined}
+                  replyingTo={replyTo ? messageSummary(replyTo) : null}
+                  onCancelReply={() => setReplyTo(null)}
+                />
+
+                <FanProfile
+                  key={`profile-${selectedConv.id}`}
+                  conversation={selectedConv}
+                  open={profileOpen}
+                  onOpenChange={setProfileOpen}
+                  onSaved={applyConversation}
+                />
+
+                <SavedRepliesDialog
+                  open={repliesDialogOpen}
+                  onOpenChange={setRepliesDialogOpen}
+                  replies={savedReplies}
+                  onChanged={loadSavedReplies}
+                />
 
                 <SendLockedModal
                   key={lockedModalOpen ? "open" : "closed"}

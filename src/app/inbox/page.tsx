@@ -21,8 +21,21 @@ import {
   conversationsApi,
   messagesApi,
   accountsApi,
+  errorMessage,
 } from "@/lib/api";
-import { starflowWS } from "@/lib/ws";
+import { starflowWS, type WSStatus } from "@/lib/ws";
+
+// The server returns this many messages per page
+const PAGE_SIZE = 200;
+
+/** Add messages to a thread without repeating any, oldest first. */
+function mergeMessages(current: Message[], incoming: Message[]): Message[] {
+  const byId = new Map(current.map((m) => [m.id, m]));
+  for (const msg of incoming) byId.set(msg.id, msg);
+  return Array.from(byId.values()).sort(
+    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id - b.id
+  );
+}
 
 export default function InboxPage() {
   const router = useRouter();
@@ -35,6 +48,12 @@ export default function InboxPage() {
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadError, setThreadError] = useState("");
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [wsStatus, setWsStatus] = useState<WSStatus>("connecting");
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
   // The WS handler is registered once; a ref avoids it closing over a stale
   // selected conversation.
@@ -53,10 +72,14 @@ export default function InboxPage() {
 
   const loadConversations = useCallback(async () => {
     try {
-      const data = await conversationsApi.list();
-      setConversations(data);
-    } catch {
-      // ignore
+      const data: Conversation[] = await conversationsApi.list();
+      // The open chat is being read, so it never counts as unread
+      setConversations(
+        data.map((c) => (c.id === selectedConvIdRef.current ? { ...c, unread_count: 0 } : c))
+      );
+      setListError("");
+    } catch (err) {
+      setListError(errorMessage(err, "Could not load conversations"));
     }
   }, []);
 
@@ -70,8 +93,32 @@ export default function InboxPage() {
       if (active.length > 0) {
         setSelectedAccountId((prev) => prev ?? active[0].id);
       }
-    } catch {
-      // chatters might not have access
+    } catch (err) {
+      setListError(errorMessage(err, "Could not load accounts"));
+    }
+  }, []);
+
+  const loadThread = useCallback(async (convId: number, refresh = false) => {
+    if (!refresh) {
+      setMessages([]);
+      setHasOlder(false);
+      setThreadLoading(true);
+    }
+    setThreadError("");
+    try {
+      const msgs: Message[] = await conversationsApi.getMessages(convId);
+      // Another chat may have been opened while this one was loading
+      if (selectedConvIdRef.current !== convId) return;
+      setMessages((prev) => mergeMessages(prev, msgs));
+      if (!refresh) setHasOlder(msgs.length === PAGE_SIZE);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c))
+      );
+    } catch (err) {
+      if (selectedConvIdRef.current !== convId) return;
+      setThreadError(errorMessage(err, "Could not load messages"));
+    } finally {
+      if (selectedConvIdRef.current === convId) setThreadLoading(false);
     }
   }, []);
 
@@ -93,19 +140,10 @@ export default function InboxPage() {
         const msg = data.message as Message;
         const convId = data.conversation_id as number;
 
-        setMessages((prev) => {
-          if (selectedConvIdRef.current !== convId) return prev;
-          if (
-            msg.telegram_message_id &&
-            prev.some(
-              (m) => m.telegram_message_id === msg.telegram_message_id
-            )
-          ) {
-            return prev;
-          }
-          if (prev.some((m) => m.id === msg.id)) return prev;
-          return [...prev, msg];
-        });
+        if (selectedConvIdRef.current === convId) {
+          setMessages((prev) => mergeMessages(prev, [msg]));
+          if (!msg.is_outgoing) conversationsApi.markRead(convId).catch(() => {});
+        }
 
         loadConversations();
       }
@@ -124,13 +162,28 @@ export default function InboxPage() {
       });
     });
 
+    const unsubStatus = starflowWS.on("status", (data) => setWsStatus(data.status as WSStatus));
+    setWsStatus(starflowWS.status);
+
+    const unsubAccount = starflowWS.on("account_status", () => loadAccounts());
+
+    // Catch up on whatever arrived while the connection was down
+    const unsubReconnect = starflowWS.on("reconnected", () => {
+      loadConversations();
+      loadAccounts();
+      if (selectedConvIdRef.current) loadThread(selectedConvIdRef.current, true);
+    });
+
     return () => {
+      unsubStatus();
+      unsubAccount();
+      unsubReconnect();
       unsubMsg();
       unsubConv();
       unsubUpdate();
       starflowWS.disconnect();
     };
-  }, [auth, loadConversations]);
+  }, [auth, loadConversations, loadAccounts, loadThread]);
 
   const filteredConversations = useMemo(() => {
     if (!selectedAccountId) return conversations;
@@ -161,27 +214,45 @@ export default function InboxPage() {
       setSelectedConv(null);
       setMessages([]);
       selectedConvIdRef.current = null;
+      setThreadError("");
+      setThreadLoading(false);
     }
   };
 
-  const handleSelectConversation = async (conv: Conversation) => {
+  const handleSelectConversation = (conv: Conversation) => {
+    if (selectedConvIdRef.current === conv.id) return;
     setSelectedConv(conv);
     selectedConvIdRef.current = conv.id;
+    setLoadingOlder(false);
+    loadThread(conv.id);
+  };
+
+  const handleLoadOlder = async () => {
+    const convId = selectedConvIdRef.current;
+    if (!convId || messages.length === 0) return;
+    setLoadingOlder(true);
     try {
-      const msgs = await conversationsApi.getMessages(conv.id);
-      setMessages(msgs);
-      setConversations((prev) =>
-        prev.map((c) => (c.id === conv.id ? { ...c, unread_count: 0 } : c))
-      );
-    } catch {
-      // ignore
+      const older: Message[] = await conversationsApi.getMessages(convId, messages[0].id);
+      if (selectedConvIdRef.current !== convId) return;
+      setMessages((prev) => mergeMessages(prev, older));
+      setHasOlder(older.length === PAGE_SIZE);
+    } catch (err) {
+      if (selectedConvIdRef.current === convId) {
+        setThreadError(errorMessage(err, "Could not load older messages"));
+      }
+    } finally {
+      if (selectedConvIdRef.current === convId) setLoadingOlder(false);
     }
+  };
+
+  const addSentMessage = (msg: Message) => {
+    if (selectedConvIdRef.current !== msg.conversation_id) return;
+    setMessages((prev) => mergeMessages(prev, [msg]));
   };
 
   const handleSend = async (text: string) => {
     if (!selectedConv) return;
-    const msg = await messagesApi.send(selectedConv.id, text);
-    setMessages((prev) => [...prev, msg]);
+    addSentMessage(await messagesApi.send(selectedConv.id, text));
   };
 
   const handleLogout = () => {
@@ -245,6 +316,12 @@ export default function InboxPage() {
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           )}
+          {wsStatus !== "online" && (
+            <span role="status" className="flex items-center gap-1.5 text-xs text-[#c2622b] dark:text-[#f68c50]">
+              <span className="h-2 w-2 rounded-full bg-[#f68c50]" />
+              {wsStatus === "connecting" ? "Connecting..." : "Offline, reconnecting..."}
+            </span>
+          )}
           <span className="text-xs text-slate-500 dark:text-white/50">{auth?.name}</span>
           <span className="text-[10px] bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full uppercase tracking-wider font-medium">
             {auth?.role}
@@ -271,6 +348,7 @@ export default function InboxPage() {
               selectedAccountId={selectedAccountId}
               onSelect={handleSelectAccount}
               conversationCounts={conversationCounts}
+              canManage={auth?.role === "agency"}
             />
           </div>
 
@@ -286,6 +364,17 @@ export default function InboxPage() {
                 )}
               </h3>
             </div>
+            {listError && (
+              <div role="alert" className="px-4 py-2 text-xs text-red-500 dark:text-red-400">
+                {listError}{" "}
+                <button
+                  onClick={() => { setListError(""); loadConversations(); loadAccounts(); }}
+                  className="underline"
+                >
+                  Try again
+                </button>
+              </div>
+            )}
             <ConversationList
               conversations={filteredConversations}
               selectedId={selectedConv?.id ?? null}
@@ -345,14 +434,21 @@ export default function InboxPage() {
 
               {/* Messages */}
               <MessageThread
+                key={selectedConv.id}
                 messages={messages}
                 peerName={selectedConv.peer_name}
+                loading={threadLoading}
+                error={threadError}
+                onRetry={() => loadThread(selectedConv.id, messages.length > 0)}
+                hasOlder={hasOlder}
+                loadingOlder={loadingOlder}
+                onLoadOlder={handleLoadOlder}
               />
 
               {/* Reply area */}
               <div className="flex items-center gap-0 bg-white/50 dark:bg-white/[0.03] backdrop-blur-xl border-t border-slate-200/50 dark:border-white/[0.06]">
                 <div className="flex-1">
-                  <ReplyBox onSend={handleSend} />
+                  <ReplyBox key={selectedConv.id} onSend={handleSend} />
                 </div>
                 <Button
                   variant="ghost"
@@ -370,9 +466,7 @@ export default function InboxPage() {
                 onOpenChange={setLockedModalOpen}
                 conversationId={selectedConv.id}
                 conversationAccountId={selectedConv.telegram_account_id}
-                onSent={(msg) => {
-                  setMessages((prev) => [...prev, msg]);
-                }}
+                onSent={addSentMessage}
               />
             </>
           ) : (

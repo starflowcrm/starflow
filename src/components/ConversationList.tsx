@@ -20,6 +20,7 @@ export interface AccountInfo {
   phone: string;
   display_name: string | null;
   username: string | null;
+  session_status?: string | null;
 }
 
 const ACCOUNT_COLORS = [
@@ -61,16 +62,18 @@ export function AccountSwitcher({
   selectedAccountId,
   onSelect,
   conversationCounts,
+  canManage,
 }: {
   accounts: AccountInfo[];
   selectedAccountId: number | null;
   onSelect: (id: number) => void;
   conversationCounts: Map<number, { total: number; unread: number }>;
+  canManage: boolean;
 }) {
   if (accounts.length === 0) {
     return (
       <div className="px-3 py-4 text-center text-xs text-slate-400 dark:text-white/40">
-        No accounts connected
+        {canManage ? "No accounts connected" : "No accounts assigned to you yet"}
       </div>
     );
   }
@@ -83,24 +86,29 @@ export function AccountSwitcher({
         const initials = getInitials(acc.display_name, acc.phone);
         const counts = conversationCounts.get(acc.id);
         const unread = counts?.unread ?? 0;
+        const isDown = !!acc.session_status && acc.session_status !== "connected";
 
         return (
-          <button
+          <div
             key={acc.id}
-            onClick={() => onSelect(acc.id)}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
+            className={`w-full flex items-center gap-3 px-3 rounded-lg transition-all ${
               isActive
                 ? "bg-black/5 dark:bg-white/10"
                 : "hover:bg-black/[0.03] dark:hover:bg-white/5"
             }`}
           >
+            <button
+              onClick={() => onSelect(acc.id)}
+              aria-pressed={isActive}
+              className="flex min-w-0 flex-1 items-center gap-3 py-2.5"
+            >
             <div
               className="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 relative"
               style={{ backgroundColor: color }}
             >
               {initials}
               {isActive && (
-                <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 border-2 border-white dark:border-slate-950 rounded-full" />
+                <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 ${isDown ? "bg-red-500" : "bg-green-500"} border-2 border-white dark:border-slate-950 rounded-full`} />
               )}
             </div>
 
@@ -108,7 +116,11 @@ export function AccountSwitcher({
               <div className={`text-sm font-medium truncate ${isActive ? "text-slate-900 dark:text-white" : "text-slate-600 dark:text-white/70"}`}>
                 {acc.display_name || acc.phone}
               </div>
-              {(acc.username || acc.phone) && (
+              {isDown ? (
+                <div className="text-[11px] text-red-500 dark:text-red-400 truncate">
+                  {canManage ? "Disconnected, reconnect it in Accounts" : "Disconnected"}
+                </div>
+              ) : (acc.username || acc.phone) && (
                 <div className="text-[11px] text-slate-400 dark:text-white/40 truncate">
                   {acc.username ? `@${acc.username}` : acc.phone}
                 </div>
@@ -121,15 +133,17 @@ export function AccountSwitcher({
               </span>
             )}
 
-            <Link
+            </button>
+
+            {canManage && <Link
               href={`/accounts/${acc.id}`}
-              onClick={(e) => e.stopPropagation()}
               className="text-slate-300 dark:text-white/30 hover:text-slate-500 dark:hover:text-white/70 flex-shrink-0 text-sm"
               title="Account settings"
+              aria-label={`Settings for ${acc.display_name || acc.phone}`}
             >
               &#9881;&#65039;
-            </Link>
-          </button>
+            </Link>}
+          </div>
         );
       })}
     </div>

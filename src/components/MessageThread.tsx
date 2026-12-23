@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 export interface Message {
@@ -78,25 +78,88 @@ function LockedMediaBubble({ locked, isOutgoing, timestamp }: { locked: NonNulla
   );
 }
 
+// Closer to the bottom than this counts as following the conversation
+const NEAR_BOTTOM_PX = 120;
+
 export function MessageThread({
   messages,
   peerName,
+  loading,
+  error,
+  onRetry,
+  hasOlder,
+  loadingOlder,
+  onLoadOlder,
 }: {
   messages: Message[];
   peerName: string;
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onLoadOlder: () => void;
 }) {
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const previous = useRef<{ firstId?: number; lastId?: number; height: number }>({ height: 0 });
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+  };
+
+  // Follow new messages only when the reader is already at the bottom or sent
+  // the message, and hold the position when older ones are added on top.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const before = previous.current;
+    const first = messages[0];
+    const last = messages[messages.length - 1];
+
+    if (before.lastId === undefined) {
+      el.scrollTop = el.scrollHeight;
+    } else if (last?.id !== before.lastId) {
+      if (nearBottom.current || last?.is_outgoing) el.scrollTop = el.scrollHeight;
+    } else if (first?.id !== before.firstId) {
+      el.scrollTop += el.scrollHeight - before.height;
+    }
+    previous.current = { firstId: first?.id, lastId: last?.id, height: el.scrollHeight };
   }, [messages]);
 
+  useEffect(() => {
+    if (loading) nearBottom.current = true;
+  }, [loading]);
+
   return (
-    <ScrollArea className="flex-1 p-4">
+    <ScrollArea ref={scrollRef} onScroll={handleScroll} className="flex-1 p-4">
       <div className="space-y-3 max-w-3xl mx-auto">
-        {messages.length === 0 && (
+        {loading && (
+          <div className="text-center text-slate-400 dark:text-white/40 py-12 text-sm animate-pulse">
+            Loading messages...
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="text-center text-red-500 dark:text-red-400 py-4 text-sm">
+            {error}{" "}
+            <button onClick={onRetry} className="underline">Try again</button>
+          </div>
+        )}
+        {!loading && !error && messages.length === 0 && (
           <div className="text-center text-slate-400 dark:text-white/40 py-12 text-sm">
             No messages in this conversation
+          </div>
+        )}
+        {hasOlder && (
+          <div className="text-center">
+            <button
+              onClick={onLoadOlder}
+              disabled={loadingOlder}
+              className="text-xs text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+            >
+              {loadingOlder ? "Loading..." : "Load older messages"}
+            </button>
           </div>
         )}
         {messages.map((msg) => {
@@ -136,7 +199,6 @@ export function MessageThread({
             </div>
           );
         })}
-        <div ref={bottomRef} />
       </div>
     </ScrollArea>
   );

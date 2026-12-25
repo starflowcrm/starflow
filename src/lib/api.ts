@@ -247,10 +247,12 @@ export const messagesApi = {
   sendPaidMediaForm: (formData: FormData) =>
     requestForm("/messages/send-paid-media-form", formData),
   /** Ask the fan for Stars with no media attached. */
-  sendTipRequest: (conversationId: number, starCount: number, note: string, pin = false) =>
+  /** style is how the request looks to the fan: line, image, card, menu (uses amounts), unlock or invoice. */
+  sendTipRequest: (conversationId: number, starCount: number, note: string, pin = false,
+    look: { style?: string; amounts?: number[]; card?: string } = {}) =>
     request("/messages/send-tip-request", {
       method: "POST",
-      body: JSON.stringify({ conversation_id: conversationId, star_count: starCount, note, pin }),
+      body: JSON.stringify({ conversation_id: conversationId, star_count: starCount, note, pin, ...look }),
     }),
   /** Pin a tip request at the top of the chat (the fan sees it too), or take it down. */
   pinTip: (messageId: number) => request(`/messages/${messageId}/pin`, { method: "POST" }),

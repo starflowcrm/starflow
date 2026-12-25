@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 // Every colour comes from the variables in src/app/tokens.css
 const token = (name: string) => `hsl(var(--${name}) / <alpha-value>)`;
@@ -12,6 +13,8 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // sm starts at 600 so the open iPhone Duo (626 wide, upright) gets the two-column layouts
+      screens: { sm: "600px" },
       colors: {
         border: token("border"),
         input: token("input"),
@@ -75,6 +78,10 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    // Finger-sized controls on touch screens that are wide enough for the desktop layout
+    plugin(({ addVariant }) => addVariant("touch", "@media (pointer: coarse)")),
+  ],
 };
 export default config;

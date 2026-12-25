@@ -69,7 +69,7 @@ function DialogContent({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
         className="fixed inset-0 bg-overlay/60 animate-in fade-in duration-150"
         onClick={() => onOpenChange(false)}
@@ -81,7 +81,7 @@ function DialogContent({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          "relative z-50 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border bg-popover p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-float outline-none animate-in slide-in-from-bottom-4 fade-in duration-200 md:max-w-lg md:rounded-xl md:p-6",
+          "relative z-50 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border bg-popover p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-popover-foreground shadow-float outline-none animate-in slide-in-from-bottom-4 fade-in duration-200 sm:max-w-lg sm:rounded-xl sm:p-6",
           className
         )}
         {...props}

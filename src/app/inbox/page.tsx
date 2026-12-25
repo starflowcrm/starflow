@@ -958,8 +958,8 @@ export default function InboxPage() {
                 })}
                 onMore={setup ? (conv) => setOrganizing([conv]) : undefined}
                 onSwipe={handleSwipe}
-                emptyTitle={view === "open" ? "No conversations yet" : "Nothing here"}
-                emptyText={view === "open" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this view right now."}
+                emptyTitle={listError ? "Could not load your chats" : view === "open" ? "No conversations yet" : "Nothing here"}
+                emptyText={listError ? "Your chats are safe. Check your connection, then press Try again above." : view === "open" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this view right now."}
                 footer={rowsTotal !== null && rows !== null && rowsTotal > rows.length ? (
                   <div className="px-3 pb-4 text-center">
                     {rowsLimit < 200

@@ -411,6 +411,8 @@ export default function ChannelsPage() {
   const [open, setOpen] = useState<ManagedChat | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
+  // Owners only: nothing on this page is asked for until the role is known
+  const [allowed, setAllowed] = useState(false);
   const load = useCallback(() => {
     setError("");
     channelsApi.list().then((r) => setChats(r.channels)).catch((err) => setError(errorMessage(err, "Could not load channels")));
@@ -419,12 +421,13 @@ export default function ChannelsPage() {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
     if (auth.role !== "agency") { router.replace("/inbox"); return; }
+    setAllowed(true);
     load();
   }, [router, load]);
 
   return (
     <AppShell title="Channels" description="Your channels and groups, what they earn, and where your Stars are.">
-      {open ? <Detail chat={open} onBack={() => { setOpen(null); load(); }} onRemoved={() => { setOpen(null); load(); }} /> : (
+      {!allowed ? <Loading className="py-10" /> : open ? <Detail chat={open} onBack={() => { setOpen(null); load(); }} onRemoved={() => { setOpen(null); load(); }} /> : (
         <div className="space-y-4">
           <Balances />
           <Card title="Channels and groups" hint="Only the ones you add here. Starflow shows their numbers and lets you post. It does not import their messages."

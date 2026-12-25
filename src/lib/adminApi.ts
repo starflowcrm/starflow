@@ -104,4 +104,8 @@ export const adminApi = {
   resetLinks: () => adminRequest("/admin/reset-links"),
 
   getSessions: () => adminRequest("/admin/system/sessions"),
+
+  analyticsAgencies: (days: number) => adminRequest(`/admin/analytics/agencies?days=${days}`),
+  analyticsSection: (agencyId: number, section: string, days: number) =>
+    adminRequest(`/admin/agencies/${agencyId}/analytics/v2/${section}?days=${days}`),
 };

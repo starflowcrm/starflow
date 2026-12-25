@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { hasAdminToken, clearAdminToken } from "@/lib/adminApi";
-import { Building2, CircleDollarSign, KeyRound, LayoutDashboard, LogOut, Radio } from "lucide-react";
+import { BarChart3, Building2, CircleDollarSign, KeyRound, LayoutDashboard, LogOut, Radio } from "lucide-react";
 import { Logo, LogoMark } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/states";
@@ -14,6 +14,7 @@ const navItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/agencies", label: "Agencies", icon: Building2 },
   { href: "/admin/sales", label: "Sales", icon: CircleDollarSign },
+  { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/admin/sessions", label: "Sessions", icon: Radio },
   { href: "/admin/reset-links", label: "Links", icon: KeyRound },
 ];

@@ -174,7 +174,7 @@ export function Charts({ charts, metrics, onInfo }: { charts: Chart[]; metrics: 
 
 const PAGE = 25;
 
-export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; metrics: Metrics; onInfo: (id: string) => void; onCsv: () => void }) {
+export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; metrics: Metrics; onInfo: (id: string) => void; onCsv?: () => void }) {
   const [sort, setSort] = useState<{ k: string; down: boolean } | null>(null);
   const [all, setAll] = useState(false);
   const rows = useMemo(() => {
@@ -189,13 +189,14 @@ export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; me
   }, [table.rows, sort]);
   const shown = all ? rows : rows.slice(0, PAGE);
   const [first, ...rest] = table.cols;
-  const numeric = (c: Col) => c.fmt !== "text";
+  const numeric = (c: Col) => !!c.fmt && c.fmt !== "text";
+  const wide = table.cols.length > 10;   // many columns: smaller type and wrapping titles so it fits without sideways scroll
 
   return (
     <section className="break-inside-avoid">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1 text-base font-semibold md:text-lg">{table.title}<InfoButton id={table.m} metrics={metrics} onOpen={onInfo} /></h2>
-        {table.rows.length > 0 && <Button variant="ghost" size="sm" className="print:hidden" onClick={onCsv}><Download />CSV</Button>}
+        {table.rows.length > 0 && onCsv && <Button variant="ghost" size="sm" className="print:hidden" onClick={onCsv}><Download />CSV</Button>}
       </div>
       {rows.length === 0 ? (
         <div className="rounded-xl border bg-card px-4 py-8 text-center text-muted-foreground">{table.empty}</div>
@@ -212,11 +213,11 @@ export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; me
             </label>
           )}
           <div className="hidden overflow-x-auto rounded-xl border bg-card md:block print:block">
-            <table className="w-full text-sm">
+            <table className={cn("w-full", wide ? "text-xs" : "text-sm")}>
               <thead>
                 <tr className="border-b">
                   {table.cols.map((c) => (
-                    <th key={c.k} scope="col" className={cn("whitespace-nowrap px-3 py-2 text-xs font-medium text-muted-foreground", numeric(c) ? "text-right" : "text-left")}>
+                    <th key={c.k} scope="col" className={cn("py-2 text-xs font-medium text-muted-foreground", wide ? "px-1.5 align-bottom leading-tight" : "whitespace-nowrap px-3", numeric(c) ? "text-right" : "text-left")}>
                       <span className="inline-flex items-center gap-0.5">
                         <button type="button" className="hover:text-foreground" onClick={() => setSort({ k: c.k, down: sort?.k === c.k ? !sort.down : true })}>
                           {c.label || "Name"}{sort?.k === c.k ? (sort.down ? " ↓" : " ↑") : ""}
@@ -231,7 +232,7 @@ export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; me
                 {shown.map((row, i) => (
                   <tr key={i}>
                     {table.cols.map((c) => (
-                      <td key={c.k} className={cn("px-3 py-2", numeric(c) ? "whitespace-nowrap text-right tabular-nums" : "max-w-[18rem] break-words")}>{show(row[c.k], c.fmt)}</td>
+                      <td key={c.k} className={cn("py-2", wide ? "px-1.5" : "px-3", numeric(c) ? "whitespace-nowrap text-right tabular-nums" : "max-w-[18rem] break-words")}>{show(row[c.k], c.fmt)}</td>
                     ))}
                   </tr>
                 ))}

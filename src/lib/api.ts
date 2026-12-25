@@ -472,13 +472,23 @@ export const analyticsApi = {
   section: (key: string, q: AnalyticsQuery) => request(`/analytics/v2/${key}${qs({ ...q })}`),
   csv: (key: string, table: string, q: AnalyticsQuery) =>
     downloadFile(`/analytics/v2/${key}/${table}.csv${qs({ ...q })}`, `starflow-${key}-${table}.csv`),
-  saveSettings: (data: { timezone?: string; account_id?: number; creator_split_pct?: number; clear_split?: boolean }) =>
+  saveSettings: (data: { timezone?: string; account_id?: number; creator_split_pct?: number; clear_split?: boolean;
+    chatters_see_all?: boolean; chatter_id?: number; team?: string }) =>
     request("/analytics/v2/settings", { method: "PUT", body: JSON.stringify(data) }),
+  shares: () => request("/analytics/v2/shares"),
+  makeShare: (data: { start: string; end: string; account_id?: number }) =>
+    request("/analytics/v2/shares", { method: "POST", body: JSON.stringify(data) }),
+  revokeShare: (id: number) => request(`/analytics/v2/shares/${id}`, { method: "DELETE" }),
+  sharedReport: async (token: string) => {
+    const res = await send(`/public/report/${encodeURIComponent(token)}`, {});
+    if (!res.ok) throw new Error(await readError(res));
+    return res.json();
+  },
 };
 
 export interface AnalyticsQuery {
   days?: number; start?: string; end?: string; account_id?: number; chatter?: string;
-  category_id?: number; place?: string; sale_type?: string; filter_id?: number;
+  category_id?: number; place?: string; sale_type?: string; filter_id?: number; team?: string;
 }
 
 export const settingsApi = {

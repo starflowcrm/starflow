@@ -505,7 +505,7 @@ export const HELP_PAGES: HelpPage[] = [
       {
         heading: "Filters",
         body: [
-          "Pick a period or your own dates, and compare with the period before. Narrow by account, person, fan category, private chats or channels, sale type, or one of your saved inbox filters.",
+          "Pick a period or your own dates, and compare with the period before. Narrow by account, person, team, fan category, private chats or channels, sale type, or one of your saved inbox filters.",
           "A saved inbox filter keeps the fans that match it today. Sales with no chat behind them (menu, game and channel sales) are left out while a person, category or saved filter is on.",
           "Days and hours follow your timezone. The owner picks it in the filters. Hours use today's clock offset, so around a daylight saving change an hour can sit one column off.",
         ],
@@ -516,6 +516,22 @@ export const HELP_PAGES: HelpPage[] = [
           "Sales, messages, reply times, tips by look and price bands go back as far as Starflow has your data.",
           "Vault item numbers start on the day the analytics upgrade went live: before that, a locked media message did not record which vault item it carried.",
           "Channel members are tracked from the day a channel was added to Starflow. Script numbers start when scripts shipped.",
+          "Category moves, vault price changes, menu views and account connection changes are counted from December 25, 2026 on.",
+        ],
+      },
+      {
+        heading: "Teams, comparing people and who sees what",
+        body: [
+          "In the Chatters section the owner can give each chatter a team name. The Teams table adds each team's numbers up, and the Team filter narrows every section to one team.",
+          "Compare two people puts any two people from the leaderboard side by side.",
+          "Chatters see only their own numbers. The owner can switch on \"Chatters can see everyone's numbers\" in the filters. The Payout report and Account health stay owner only.",
+        ],
+      },
+      {
+        heading: "Weekly and monthly payout reports",
+        body: [
+          "In the Payout report, tap This week, Last week, This month or Last month. Pick one account in the filters for a report on one creator.",
+          "Print or save as PDF, or make a share link. A share link shows that report's totals to anyone who has the link, without a login. It never shows fan names or messages, and the owner can turn it off at any time.",
         ],
       },
       {

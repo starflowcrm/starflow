@@ -396,7 +396,7 @@
   "category": {
    "label": "Fan category",
    "what": "Your own fan groups.",
-   "how": "The category a fan is in today. Moves between categories are not kept as history yet.",
+   "how": "The category a fan is in today. Moves between categories are counted in their own table.",
    "why": "Compare groups.",
    "since": ""
   },
@@ -426,6 +426,55 @@
    "what": "Paid game plays.",
    "how": "One per paid play recorded by the bot.",
    "why": "Game demand.",
+   "since": ""
+  },
+  "team": {
+   "label": "Team",
+   "what": "A label you give each chatter so their numbers add up as a group.",
+   "how": "Every person on the same team label is added together. The owner and messages sent from Telegram count as No team. Set the label in the Chatters section.",
+   "why": "Compare shifts or groups of chatters.",
+   "since": ""
+  },
+  "category_moves": {
+   "label": "Category moves",
+   "what": "How often fans were moved from one category to another.",
+   "how": "One count each time a fan's category is changed in the inbox, with the category before and after.",
+   "why": "See fans climbing to better groups or dropping out.",
+   "since": "Tracked since December 25, 2026; nothing before that day."
+  },
+  "price_changes": {
+   "label": "Price changes",
+   "what": "Each time a vault item's default price was changed.",
+   "how": "One row per change, with the price before and after.",
+   "why": "Line a price change up with its sales.",
+   "since": "Tracked since December 25, 2026; nothing before that day."
+  },
+  "menu_views": {
+   "label": "Menu views",
+   "what": "How many times fans opened a content menu.",
+   "how": "One count each time a fan opens the menu link and the bot shows the menu. Purchases divided by views is the view to purchase rate.",
+   "why": "Tells you if a menu is seen but not bought.",
+   "since": "Tracked since December 25, 2026; nothing before that day."
+  },
+  "connection_changes": {
+   "label": "Connection changes",
+   "what": "Each time an account's Telegram session changed state.",
+   "how": "One row whenever the session check finds a new state, such as connected or needs login. Drops are the changes to anything other than connected.",
+   "why": "Spot an account that keeps disconnecting.",
+   "since": "Tracked since December 25, 2026; nothing before that day."
+  },
+  "shared_report": {
+   "label": "Shared report link",
+   "what": "A private link that shows one payout report without a login.",
+   "how": "The link shows totals for the account and dates it was made for, counted fresh each time it is opened. It never shows fan names or messages. You can turn a link off at any time.",
+   "why": "Send a creator their payout numbers.",
+   "since": ""
+  },
+  "chatters_see_all": {
+   "label": "Chatters see all numbers",
+   "what": "A switch for the owner.",
+   "how": "Off: each chatter sees only their own numbers. On: chatters see everyone's numbers on the accounts they work. Payout report and Account health stay owner only.",
+   "why": "You decide how open the numbers are.",
    "since": ""
   },
   "saved_filter": {

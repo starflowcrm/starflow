@@ -16,7 +16,7 @@ export default function Glossary() {
           <h2 className="text-lg font-semibold">Before you read the numbers</h2>
           <p className="text-muted-foreground">Every number is counted from recorded sales and messages. Nothing is guessed. Where something is an estimate or a suggestion, it says so.</p>
           <p className="text-muted-foreground">Stars are shown with a dollar estimate at ${glossary.usd_per_star} per Star. Days and hours follow the timezone you pick on the Analytics page.</p>
-          <p className="text-muted-foreground">Chatters see their own numbers only. Tap the (i) next to any number on the Analytics page to see the same text as here.</p>
+          <p className="text-muted-foreground">Chatters see their own numbers only, unless the owner switches on the option that lets chatters see all numbers on the Analytics page. Tap the (i) next to any number on the Analytics page to see the same text as here.</p>
         </section>
         {entries.map((m) => (
           <section key={m.label} id={m.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")} className="space-y-2 rounded-xl border bg-card p-4 md:p-6">

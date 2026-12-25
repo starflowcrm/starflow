@@ -6,13 +6,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Printer, SlidersHorizontal } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Cards, Charts, InfoSheet, TableBlock, type Metrics, type SectionData } from "@/components/analytics/Sections";
+import { CompareChatters, ShareLinks, TeamEditor } from "@/components/analytics/Extras";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Loading, Notice } from "@/components/ui/states";
 import { analyticsApi, errorMessage, getAuthData, type AnalyticsQuery } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-interface Choice { id: number | string; name: string }
+interface Choice { id: number | string; name: string; team?: string }
 interface Meta {
   sections: { key: string; title: string }[];
   metrics: Metrics;
@@ -22,6 +23,8 @@ interface Meta {
   can_edit: boolean;
   accounts: Choice[];
   people: Choice[];
+  teams: string[];
+  chatters_see_all: boolean;
   categories: Choice[];
   filters: Choice[];
   sale_types: string[];
@@ -89,6 +92,27 @@ function Analytics() {
       await Promise.all([loadMeta(), load()]);
     } catch (err) { setError(errorMessage(err, "Could not save the timezone")); }
   };
+  const saveSeeAll = async (on: boolean) => {
+    try {
+      await analyticsApi.saveSettings({ chatters_see_all: on });
+      await loadMeta();
+    } catch (err) { setError(errorMessage(err, "Could not save the setting")); }
+  };
+  // Whole weeks (Monday to Sunday) and whole months, for payout reports
+  const preset = (kind: "week" | "month", back: number) => {
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    let first: Date, last: Date;
+    if (kind === "week") {
+      first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) - 7 * back);
+      last = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 6);
+    } else {
+      first = new Date(now.getFullYear(), now.getMonth() - back, 1);
+      last = new Date(now.getFullYear(), now.getMonth() - back + 1, 0);
+    }
+    setDates({ start: iso(first), end: iso(last) });
+    setPeriod(PERIODS.length - 1);
+  };
   const saveSplit = async () => {
     if (!query.account_id) return;
     try {
@@ -107,6 +131,12 @@ function Analytics() {
         <Select aria-label="Person" value={query.chatter ?? ""} onChange={(e) => set("chatter", e.target.value)}>
           <option value="">Everyone</option>
           {meta.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+      )}
+      {!meta.own_numbers_only && meta.teams.length > 0 && (
+        <Select aria-label="Team" value={query.team ?? ""} onChange={(e) => set("team", e.target.value)}>
+          <option value="">All teams</option>
+          {meta.teams.map((t) => <option key={t} value={t}>Team: {t}</option>)}
         </Select>
       )}
       <Select aria-label="Fan category" value={query.category_id ?? ""} onChange={(e) => set("category_id", e.target.value)}>
@@ -134,6 +164,12 @@ function Analytics() {
         <Select aria-label="Timezone" value={meta.timezone} onChange={(e) => saveTimezone(e.target.value)}>
           {Array.from(new Set([meta.timezone, ...timezones()])).map((z) => <option key={z} value={z}>Timezone: {z}</option>)}
         </Select>
+      )}
+      {meta.can_edit && (
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-5 w-5 accent-[hsl(var(--primary))]" checked={meta.chatters_see_all} onChange={(e) => saveSeeAll(e.target.checked)} />
+          Chatters can see everyone&apos;s numbers
+        </label>
       )}
     </div>
   );
@@ -180,6 +216,14 @@ function Analytics() {
             </p>
             {section === "report" && (
               <div className="flex flex-wrap items-end gap-3 print:hidden">
+                <Button variant="secondary" size="sm" onClick={() => preset("week", 0)}>This week</Button>
+                <Button variant="secondary" size="sm" onClick={() => preset("week", 1)}>Last week</Button>
+                <Button variant="secondary" size="sm" onClick={() => preset("month", 0)}>This month</Button>
+                <Button variant="secondary" size="sm" onClick={() => preset("month", 1)}>Last month</Button>
+              </div>
+            )}
+            {section === "report" && (
+              <div className="flex flex-wrap items-end gap-3 print:hidden">
                 <Button variant="secondary" onClick={() => window.print()}><Printer />Print or save as PDF</Button>
                 {meta.can_edit && query.account_id && (
                   <>
@@ -197,6 +241,11 @@ function Analytics() {
               <TableBlock key={`${data.key}-${t.key}`} table={t} metrics={meta.metrics} onInfo={setInfo}
                 onCsv={() => analyticsApi.csv(section, t.key, JSON.parse(full)).catch((err) => setError(errorMessage(err, "Could not export")))} />
             ))}
+            {section === "chatters" && data.key === "chatters" && !meta.own_numbers_only && data.tables[0] && <CompareChatters table={data.tables[0]} />}
+            {section === "chatters" && meta.can_edit && <TeamEditor people={meta.people} onSaved={() => { loadMeta(); load(); }} onError={setError} />}
+            {section === "report" && data.key === "report" && meta.can_edit && (
+              <ShareLinks start={data.scope.from} end={data.scope.to} accountId={query.account_id} onError={setError} />
+            )}
             {data.notes.length > 0 && (
               <section className="rounded-xl border bg-card p-4">
                 <h2 className="mb-2 font-semibold">Good to know</h2>

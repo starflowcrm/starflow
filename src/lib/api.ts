@@ -468,8 +468,18 @@ export const analyticsApi = {
   summary: (p: { days: number; bucket: string; account_id?: number }) => request(`/analytics/summary${qs(p)}`),
   chatters: (days: number) => request(`/analytics/chatters${qs({ days })}`),
   exportCsv: (kind: "series" | "accounts" | "chatters", days: number, bucket: string) =>
-    downloadFile(`/analytics/export.csv${qs({ kind, days, bucket })}`, `starflow-${kind}-${days}d.csv`),
+    downloadFile(`/analytics/export.csv${qs({ kind, days, bucket })}`, `starflow-${kind}-${days}d.csv`),  meta: () => request("/analytics/v2/meta"),
+  section: (key: string, q: AnalyticsQuery) => request(`/analytics/v2/${key}${qs({ ...q })}`),
+  csv: (key: string, table: string, q: AnalyticsQuery) =>
+    downloadFile(`/analytics/v2/${key}/${table}.csv${qs({ ...q })}`, `starflow-${key}-${table}.csv`),
+  saveSettings: (data: { timezone?: string; account_id?: number; creator_split_pct?: number; clear_split?: boolean }) =>
+    request("/analytics/v2/settings", { method: "PUT", body: JSON.stringify(data) }),
 };
+
+export interface AnalyticsQuery {
+  days?: number; start?: string; end?: string; account_id?: number; chatter?: string;
+  category_id?: number; place?: string; sale_type?: string; filter_id?: number;
+}
 
 export const settingsApi = {
   profile: () => request("/settings/profile"),

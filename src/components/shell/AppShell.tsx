@@ -47,12 +47,12 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const vault = item("/vault", "Vault", Images, inVault);
   const scripts = item("/scripts", "Scripts", Zap);
   const sell = item("/sell", "Menus and games", Gift);
-  if (role !== "agency") return { all: [inbox, vault, scripts, sell, help, settings], tabs: [inbox, vault, scripts], more: [sell, help, settings] };
+  const analytics = item("/analytics", "Analytics", BarChart3);
+  if (role !== "agency") return { all: [inbox, vault, scripts, sell, analytics, help, settings], tabs: [inbox, vault, scripts], more: [sell, analytics, help, settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
   const chatters = item("/chatters", "Chatters", Users);
   const billing = item("/billing", "Billing", CreditCard);
-  const analytics = item("/analytics", "Analytics", BarChart3);
   const welcome = item("/welcome", "Get started", ListChecks);
   const channels = item("/channels", "Channels", Megaphone);
   return {

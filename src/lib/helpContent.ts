@@ -489,4 +489,42 @@ export const HELP_PAGES: HelpPage[] = [
       },
     ],
   },
+  {
+    slug: "analytics",
+    title: "Analytics",
+    description: "Where your numbers come from, how to narrow them, and what is tracked from when.",
+    sections: [
+      {
+        heading: "How to read the page",
+        body: [
+          "Analytics is split into sections: Overview, Revenue, Tips, Vault items, Offers and pricing, Scripts, Chatters, Fans, Conversations, Channels, Games and menu, Account health and the Payout report.",
+          "Every number has an (i) next to it. Tap it to see what the number is, how it is counted and why it matters. The Analytics glossary in this help center lists all of them.",
+          "Stars are shown with a dollar estimate. The rate is written under the filters. Telegram's real payout can differ.",
+        ],
+      },
+      {
+        heading: "Filters",
+        body: [
+          "Pick a period or your own dates, and compare with the period before. Narrow by account, person, fan category, private chats or channels, sale type, or one of your saved inbox filters.",
+          "A saved inbox filter keeps the fans that match it today. Sales with no chat behind them (menu, game and channel sales) are left out while a person, category or saved filter is on.",
+          "Days and hours follow your timezone. The owner picks it in the filters. Hours use today's clock offset, so around a daylight saving change an hour can sit one column off.",
+        ],
+      },
+      {
+        heading: "What is tracked from when",
+        body: [
+          "Sales, messages, reply times, tips by look and price bands go back as far as Starflow has your data.",
+          "Vault item numbers start on the day the analytics upgrade went live: before that, a locked media message did not record which vault item it carried.",
+          "Channel members are tracked from the day a channel was added to Starflow. Script numbers start when scripts shipped.",
+        ],
+      },
+      {
+        heading: "Exports and reports",
+        body: [
+          "Every table has a CSV button. The Payout report shows what each account earned by type; set a creator share on an account to see the creator and agency amounts. Use Print to save it as a PDF.",
+          "Chatters see their own numbers only, on the accounts they work.",
+        ],
+      },
+    ],
+  },
 ];

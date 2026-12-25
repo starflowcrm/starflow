@@ -10,6 +10,7 @@ const topics = [
   ...HELP_PAGES.slice(0, 2).map((p) => ({ href: `/docs/${p.slug}`, title: p.title, description: p.description })),
   { href: "/docs/bot-setup", title: "Bot setup", description: "Create your bot and connect it so you can sell locked media." },
   ...HELP_PAGES.slice(2).map((p) => ({ href: `/docs/${p.slug}`, title: p.title, description: p.description })),
+  { href: "/docs/glossary", title: "Analytics glossary", description: "Every number on the Analytics page: what it is, how it is counted and why it matters." },
 ];
 
 export default function HelpIndex() {

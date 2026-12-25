@@ -1,85 +1,213 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Download } from "lucide-react";
+import { Printer, SlidersHorizontal } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
-import { AccountsCompare, ChattersCompare, Overview, PERIODS, TopFans, type ChatterStats, type Summary } from "@/components/AnalyticsView";
+import { Cards, Charts, InfoSheet, TableBlock, type Metrics, type SectionData } from "@/components/analytics/Sections";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Loading, Notice } from "@/components/ui/states";
-import { analyticsApi, errorMessage, getAuthData } from "@/lib/api";
+import { analyticsApi, errorMessage, getAuthData, type AnalyticsQuery } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+interface Choice { id: number | string; name: string }
+interface Meta {
+  sections: { key: string; title: string }[];
+  metrics: Metrics;
+  timezone: string;
+  usd_per_star: number;
+  own_numbers_only: boolean;
+  can_edit: boolean;
+  accounts: Choice[];
+  people: Choice[];
+  categories: Choice[];
+  filters: Choice[];
+  sale_types: string[];
+  splits: Record<string, number | null>;
+}
+
+const PERIODS = [
+  { label: "Last 7 days", days: 7 }, { label: "Last 30 days", days: 30 }, { label: "Last 90 days", days: 90 },
+  { label: "Last 12 months", days: 365 }, { label: "Pick dates", days: 0 },
+];
+
+function timezones(): string[] {
+  try {
+    return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone");
+  } catch {
+    return ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Manila"];
+  }
+}
 
 function Analytics() {
   const router = useRouter();
   const params = useSearchParams();
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [section, setSection] = useState(params.get("section") || "overview");
   const [period, setPeriod] = useState(1);
-  const [accountId, setAccountId] = useState<number | undefined>(params.get("account") ? Number(params.get("account")) : undefined);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [agencyWide, setAgencyWide] = useState<Summary | null>(null);
-  const [chatters, setChatters] = useState<ChatterStats | null>(null);
+  const [dates, setDates] = useState({ start: "", end: "" });
+  const [compare, setCompare] = useState(true);
+  const [query, setQuery] = useState<AnalyticsQuery>(params.get("account") ? { account_id: Number(params.get("account")) } : {});
+  const [showFilters, setShowFilters] = useState(false);
+  const [data, setData] = useState<SectionData | null>(null);
+  const [info, setInfo] = useState("");
   const [error, setError] = useState("");
-  const { days, bucket } = PERIODS[period];
+  const [split, setSplit] = useState("");
+
+  const days = PERIODS[period].days;
+  const range = days ? { days } : dates.start && dates.end ? dates : { days: 30 };
+  const full = JSON.stringify({ ...query, ...range });
+
+  const loadMeta = useCallback(() => analyticsApi.meta().then(setMeta).catch((err) => setError(errorMessage(err, "Could not load analytics"))), []);
 
   const load = useCallback(async () => {
     setError("");
     try {
-      const [all, people] = await Promise.all([analyticsApi.summary({ days, bucket }), analyticsApi.chatters(days)]);
-      setAgencyWide(all);
-      setChatters(people);
-      setSummary(accountId ? await analyticsApi.summary({ days, bucket, account_id: accountId }) : all);
+      setData(await analyticsApi.section(section, JSON.parse(full)));
     } catch (err) {
       setError(errorMessage(err, "Could not load analytics"));
     }
-  }, [days, bucket, accountId]);
+  }, [section, full]);
 
   useEffect(() => {
-    const auth = getAuthData();
-    if (!auth?.token) { router.replace("/login"); return; }
-    if (auth.role !== "agency") { router.replace("/inbox"); return; }
-    load();
-  }, [router, load]);
+    if (!getAuthData()?.token) { router.replace("/login"); return; }
+    loadMeta();
+  }, [router, loadMeta]);
 
-  const exportCsv = (kind: "series" | "accounts" | "chatters") =>
-    analyticsApi.exportCsv(kind, days, bucket).catch((err) => setError(errorMessage(err, "Could not export")));
+  useEffect(() => { if (getAuthData()?.token) load(); }, [load]);
+
+  const set = (key: keyof AnalyticsQuery, value: string) =>
+    setQuery((q) => ({ ...q, [key]: value === "" ? undefined : ["account_id", "category_id", "filter_id"].includes(key) ? Number(value) : value }));
+  const active = Object.values(query).filter((v) => v !== undefined).length;
+  const pick = (key: string) => { setSection(key); setData(null); };
+
+  const saveTimezone = async (timezone: string) => {
+    try {
+      await analyticsApi.saveSettings({ timezone });
+      await Promise.all([loadMeta(), load()]);
+    } catch (err) { setError(errorMessage(err, "Could not save the timezone")); }
+  };
+  const saveSplit = async () => {
+    if (!query.account_id) return;
+    try {
+      await analyticsApi.saveSettings(split === "" ? { account_id: query.account_id, clear_split: true } : { account_id: query.account_id, creator_split_pct: Number(split) });
+      await Promise.all([loadMeta(), load()]);
+    } catch (err) { setError(errorMessage(err, "Could not save the split")); }
+  };
+
+  const filters = meta && (
+    <div className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-4", !showFilters && "max-md:hidden")}>
+      <Select aria-label="Account" value={query.account_id ?? ""} onChange={(e) => set("account_id", e.target.value)}>
+        <option value="">All accounts</option>
+        {meta.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </Select>
+      {!meta.own_numbers_only && (
+        <Select aria-label="Person" value={query.chatter ?? ""} onChange={(e) => set("chatter", e.target.value)}>
+          <option value="">Everyone</option>
+          {meta.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+      )}
+      <Select aria-label="Fan category" value={query.category_id ?? ""} onChange={(e) => set("category_id", e.target.value)}>
+        <option value="">All fan categories</option>
+        {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </Select>
+      <Select aria-label="Saved inbox filter" value={query.filter_id ?? ""} onChange={(e) => set("filter_id", e.target.value)}>
+        <option value="">No saved inbox filter</option>
+        {meta.filters.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+      </Select>
+      <Select aria-label="Where the sale happened" value={query.place ?? ""} onChange={(e) => set("place", e.target.value)}>
+        <option value="">Private chats and channels</option>
+        <option value="private">Private chats only</option>
+        <option value="channel">Channels only</option>
+      </Select>
+      <Select aria-label="Sale type" value={query.sale_type ?? ""} onChange={(e) => set("sale_type", e.target.value)}>
+        <option value="">All sale types</option>
+        {meta.sale_types.map((t) => <option key={t} value={t}>{t}</option>)}
+      </Select>
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" className="h-5 w-5 accent-[hsl(var(--primary))]" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
+        Compare with the period before
+      </label>
+      {meta.can_edit && (
+        <Select aria-label="Timezone" value={meta.timezone} onChange={(e) => saveTimezone(e.target.value)}>
+          {Array.from(new Set([meta.timezone, ...timezones()])).map((z) => <option key={z} value={z}>Timezone: {z}</option>)}
+        </Select>
+      )}
+    </div>
+  );
 
   return (
-    <AppShell title="Analytics" description="Revenue from paid unlocks, messages, new fans and reply times.">
-      <div className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select aria-label="Period" value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
-            {PERIODS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-          </Select>
-          <Select aria-label="Account" value={accountId ?? ""} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : undefined)}>
-            <option value="">All accounts</option>
-            {agencyWide?.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </Select>
+    <AppShell title="Analytics" description={meta?.own_numbers_only ? "Your own numbers, on the accounts you work." : "Every number comes from recorded sales and messages. Tap the (i) next to any number to see how it is counted."}>
+      <div className="space-y-5">
+        {meta && (
+          <nav aria-label="Analytics sections" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0 print:hidden">
+            {meta.sections.map((s) => (
+              <button key={s.key} type="button" onClick={() => pick(s.key)} aria-current={section === s.key ? "page" : undefined}
+                className={cn("min-h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-medium",
+                  section === s.key ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+                {s.title}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className="space-y-3 print:hidden">
+          <div className="flex gap-3">
+            <Select aria-label="Period" className="flex-1 md:max-w-xs" value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
+              {PERIODS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
+            </Select>
+            <Button variant="secondary" className="md:hidden" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
+              <SlidersHorizontal />Filters{active ? ` (${active})` : ""}
+            </Button>
+          </div>
+          {!days && (
+            <div className="grid grid-cols-2 gap-3 md:max-w-md">
+              <Input type="date" aria-label="From" value={dates.start} onChange={(e) => setDates((d) => ({ ...d, start: e.target.value }))} />
+              <Input type="date" aria-label="To" value={dates.end} onChange={(e) => setDates((d) => ({ ...d, end: e.target.value }))} />
+            </div>
+          )}
+          {filters}
         </div>
         {error && <Notice onRetry={load}>{error}</Notice>}
-        {!summary && !error && <Loading />}
-        {summary && agencyWide && chatters && (
+        {(!data || !meta) && !error && <Loading />}
+        {data && meta && (
           <>
-            <Overview summary={summary} />
-            <Section title="Top fans"><TopFans summary={summary} /></Section>
-            <Section title="Accounts side by side" onExport={() => exportCsv("accounts")}><AccountsCompare summary={agencyWide} /></Section>
-            <Section title="Chatters side by side" onExport={() => exportCsv("chatters")}><ChattersCompare stats={chatters} /></Section>
-            <Button variant="secondary" className="max-md:w-full" onClick={() => exportCsv("series")}><Download />Export the timeline as CSV</Button>
+            <p className="text-sm text-muted-foreground">
+              {data.scope.from} to {data.scope.to}, days in {data.scope.timezone} time. Dollar amounts are an estimate at ${data.scope.usd_per_star} per Star.
+              {compare && ` Compared with ${data.scope.previous.from} to ${data.scope.previous.to}.`}{" "}
+              <Link href="/docs/glossary" className="font-medium text-brand underline-offset-2 hover:underline print:hidden">Every number explained</Link>
+            </p>
+            {section === "report" && (
+              <div className="flex flex-wrap items-end gap-3 print:hidden">
+                <Button variant="secondary" onClick={() => window.print()}><Printer />Print or save as PDF</Button>
+                {meta.can_edit && query.account_id && (
+                  <>
+                    <Input type="number" min={0} max={100} aria-label="Creator share in percent" placeholder={`Creator share %${meta.splits[String(query.account_id)] != null ? ` (now ${meta.splits[String(query.account_id)]})` : ""}`}
+                      className="w-56" value={split} onChange={(e) => setSplit(e.target.value)} />
+                    <Button variant="secondary" onClick={saveSplit}>Save share</Button>
+                  </>
+                )}
+                {meta.can_edit && !query.account_id && <span className="text-sm text-muted-foreground">Pick one account in the filters to set its creator share.</span>}
+              </div>
+            )}
+            <Cards cards={data.cards} metrics={meta.metrics} compare={compare} onInfo={setInfo} />
+            <Charts charts={data.charts} metrics={meta.metrics} onInfo={setInfo} />
+            {data.tables.map((t) => (
+              <TableBlock key={`${data.key}-${t.key}`} table={t} metrics={meta.metrics} onInfo={setInfo}
+                onCsv={() => analyticsApi.csv(section, t.key, JSON.parse(full)).catch((err) => setError(errorMessage(err, "Could not export")))} />
+            ))}
+            {data.notes.length > 0 && (
+              <section className="rounded-xl border bg-card p-4">
+                <h2 className="mb-2 font-semibold">Good to know</h2>
+                <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">{data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+              </section>
+            )}
           </>
         )}
       </div>
+      {info && meta?.metrics[info] && <InfoSheet metric={meta.metrics[info]} onClose={() => setInfo("")} />}
     </AppShell>
-  );
-}
-
-function Section({ title, onExport, children }: { title: string; onExport?: () => void; children: React.ReactNode }) {
-  return (
-    <section>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {onExport && <Button variant="ghost" size="sm" onClick={onExport}><Download />CSV</Button>}
-      </div>
-      {children}
-    </section>
   );
 }
 

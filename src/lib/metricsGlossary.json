@@ -1,0 +1,439 @@
+{
+ "usd_per_star": 0.013,
+ "metrics": {
+  "revenue": {
+   "label": "Revenue",
+   "what": "Stars fans paid, after refunds.",
+   "how": "Every recorded payment in the period, minus the ones refunded. Sales recorded before payments were tracked (legacy rows) are left out.",
+   "why": "The top line: what the period earned.",
+   "since": ""
+  },
+  "usd": {
+   "label": "Dollar estimate",
+   "what": "Stars turned into dollars.",
+   "how": "Stars x $0.013 (the rate used everywhere in Starflow). Telegram's real payout rate can differ, so this is an estimate.",
+   "why": "Lets you read Stars as money.",
+   "since": ""
+  },
+  "sales": {
+   "label": "Sales",
+   "what": "Number of payments.",
+   "how": "One per Telegram payment (its charge id). A pinned tip paid three times is three sales. Refunded sales are not counted.",
+   "why": "Shows volume apart from size.",
+   "since": ""
+  },
+  "avg_sale": {
+   "label": "Average sale",
+   "what": "Typical size of one payment.",
+   "how": "Revenue divided by sales.",
+   "why": "Tells you if growth comes from more sales or bigger ones.",
+   "since": ""
+  },
+  "paying_fans": {
+   "label": "Paying fans",
+   "what": "Fans who paid at least once in the period.",
+   "how": "Distinct fans with a sale that was not refunded.",
+   "why": "A few whales or a wide base? This says which.",
+   "since": ""
+  },
+  "new_fans": {
+   "label": "New fans",
+   "what": "Fans seen for the first time.",
+   "how": "Chats whose first message is inside the period.",
+   "why": "Your top of funnel.",
+   "since": ""
+  },
+  "active_fans": {
+   "label": "Fans who chatted",
+   "what": "Fans who wrote at least one message.",
+   "how": "Distinct fans with an incoming message in the period.",
+   "why": "The base every rate is measured against.",
+   "since": ""
+  },
+  "conversion": {
+   "label": "Conversion",
+   "what": "Share of chatting fans who have ever bought.",
+   "how": "Fans who wrote in the period and have at least one sale at any time, divided by fans who wrote in the period.",
+   "why": "How well chats turn into buyers.",
+   "since": ""
+  },
+  "rev_per_fan": {
+   "label": "Revenue per fan",
+   "what": "Stars earned per fan who chatted.",
+   "how": "Revenue divided by fans who chatted.",
+   "why": "Value of one active fan.",
+   "since": ""
+  },
+  "rev_per_chat": {
+   "label": "Revenue per chat",
+   "what": "Stars earned per chat worked.",
+   "how": "Revenue divided by chats that had any message, in or out.",
+   "why": "Value of opening a chat.",
+   "since": ""
+  },
+  "rev_per_message": {
+   "label": "Revenue per message sent",
+   "what": "Stars earned per outgoing message.",
+   "how": "Revenue divided by messages your team sent.",
+   "why": "Efficiency of the typing.",
+   "since": ""
+  },
+  "best_day": {
+   "label": "Best day",
+   "what": "The day with the most revenue.",
+   "how": "Revenue by day in your timezone.",
+   "why": "Find what happened that day and repeat it.",
+   "since": ""
+  },
+  "best_hour": {
+   "label": "Best hour",
+   "what": "The hour of day with the most revenue.",
+   "how": "Revenue by hour of day in your timezone, all days in the period added up.",
+   "why": "Staff the hours that pay.",
+   "since": ""
+  },
+  "heat_sales": {
+   "label": "Sales heatmap",
+   "what": "When fans pay.",
+   "how": "Sales by weekday and hour, in your timezone.",
+   "why": "Plan shifts and offers around buying hours.",
+   "since": ""
+  },
+  "heat_activity": {
+   "label": "Fan activity heatmap",
+   "what": "When fans write.",
+   "how": "Incoming messages by weekday and hour, in your timezone.",
+   "why": "Be online when fans are.",
+   "since": ""
+  },
+  "sale_type": {
+   "label": "Sale type",
+   "what": "What was sold.",
+   "how": "Locked media, tip, pinned tip (a tip request that is pinned or was paid more than once), menu sale, game, auction, tip goal, and channel income by its Telegram type.",
+   "why": "Shows which products carry the business.",
+   "since": ""
+  },
+  "paid_to": {
+   "label": "Where the money landed",
+   "what": "Which Telegram balance got the Stars.",
+   "how": "Bot balance for sales the bot made, channel balance for channel income, account balance for Stars sent to the account.",
+   "why": "You withdraw each balance separately.",
+   "since": ""
+  },
+  "refunds": {
+   "label": "Refunds",
+   "what": "Payments given back.",
+   "how": "Sales with a refund recorded, by the day of the sale.",
+   "why": "Money that left again; also a quality signal.",
+   "since": ""
+  },
+  "split": {
+   "label": "Creator and agency share",
+   "what": "How revenue divides when a split is set.",
+   "how": "Revenue of the account x the creator's percentage set on the account. Shown only where a percentage is set. Before Telegram's own fee.",
+   "why": "The basis for creator payouts.",
+   "since": ""
+  },
+  "commission": {
+   "label": "Starflow fee",
+   "what": "What Starflow charged on these sales.",
+   "how": "The fee recorded on each sale when it was paid.",
+   "why": "Your cost of selling.",
+   "since": ""
+  },
+  "tip_template": {
+   "label": "Tip look",
+   "what": "The template a tip request went out with.",
+   "how": "Each tip request stores its look when sent. Requests sent before looks existed show as Clean line.",
+   "why": "Find the look fans pay most.",
+   "since": ""
+  },
+  "requests_sent": {
+   "label": "Requests sent",
+   "what": "Offers that went out.",
+   "how": "Tip requests or locked media sent in the period (deleted ones included).",
+   "why": "The denominator of every paid rate.",
+   "since": ""
+  },
+  "paid_rate": {
+   "label": "Paid rate",
+   "what": "Share of offers that were paid.",
+   "how": "Offers sent in the period that were paid at any time since, divided by offers sent.",
+   "why": "The core measure of an offer.",
+   "since": ""
+  },
+  "avg_tip": {
+   "label": "Average tip",
+   "what": "Typical tip size.",
+   "how": "Stars from tips divided by tip payments.",
+   "why": "Bigger asks or more asks?",
+   "since": ""
+  },
+  "unlock_rate": {
+   "label": "Unlock rate",
+   "what": "Share of locked media that was bought.",
+   "how": "Locked media sent in the period that the fan paid for, divided by locked media sent.",
+   "why": "Price and teaser quality in one number.",
+   "since": ""
+  },
+  "time_to_pay": {
+   "label": "Time to pay",
+   "what": "How long fans take to pay.",
+   "how": "Minutes from sending the offer to the payment, median.",
+   "why": "Tells you when a follow-up is worth sending.",
+   "since": ""
+  },
+  "price_band": {
+   "label": "Price band",
+   "what": "Offers grouped by price.",
+   "how": "Fixed Star ranges.",
+   "why": "See where fans stop buying.",
+   "since": ""
+  },
+  "suggested_price": {
+   "label": "Suggested price range",
+   "what": "A suggestion from your own data.",
+   "how": "The band with the most Stars earned per offer sent, among bands with at least 10 offers. A suggestion, not a rule.",
+   "why": "A starting point for pricing.",
+   "since": ""
+  },
+  "unpaid_offers": {
+   "label": "Unpaid offers",
+   "what": "Offers still waiting for payment.",
+   "how": "Locked media and tip requests sent in the period, not paid and not deleted, with their age.",
+   "why": "Open money on the table.",
+   "since": ""
+  },
+  "vault_sent": {
+   "label": "Times sent",
+   "what": "How often a vault item went out as locked media.",
+   "how": "Locked media messages that carry the vault item.",
+   "why": "Usage of your catalog.",
+   "since": "Tracked since the analytics upgrade went live; nothing before that day."
+  },
+  "vault_first_reoffer": {
+   "label": "First offer and re-offer",
+   "what": "Does an item sell better the first time?",
+   "how": "First time an item is sent to a fan against later sends of the same item to the same fan.",
+   "why": "Know when to stop re-offering.",
+   "since": "Tracked since the analytics upgrade went live; nothing before that day."
+  },
+  "never_sent": {
+   "label": "Never sent",
+   "what": "Vault items nobody has sent.",
+   "how": "Items with no tracked send.",
+   "why": "Unused content.",
+   "since": "Tracked since the analytics upgrade went live; nothing before that day."
+  },
+  "script_sends": {
+   "label": "Script sends",
+   "what": "How often a script was used.",
+   "how": "One per script message sent from the composer.",
+   "why": "Adoption of your scripts.",
+   "since": "Tracked since scripts shipped."
+  },
+  "reply_rate": {
+   "label": "Reply rate",
+   "what": "Share of script sends the fan answered.",
+   "how": "Sends where the fan wrote back before your next message, divided by sends.",
+   "why": "Does the line start a conversation?",
+   "since": ""
+  },
+  "reply_time": {
+   "label": "Time to reply",
+   "what": "How fast fans answer a script.",
+   "how": "Median seconds from the send to the fan's reply.",
+   "why": "Engagement.",
+   "since": ""
+  },
+  "stars_per_send": {
+   "label": "Stars per send",
+   "what": "Earnings per use of a script.",
+   "how": "Stars from offers attached to the script's sends divided by sends.",
+   "why": "The one number to rank scripts by.",
+   "since": ""
+  },
+  "funnel": {
+   "label": "Sequence funnel",
+   "what": "Where fans drop out of a sequence.",
+   "how": "Sends of each step, in step order, as a share of the first step.",
+   "why": "Fix the step that loses people.",
+   "since": ""
+  },
+  "ab_winner": {
+   "label": "A/B winner call",
+   "what": "Which version is ahead.",
+   "how": "Compares paid rate (or reply rate when nothing is sold) once each version has 30 sends, and calls a winner only when the gap is unlikely to be chance (95%). Otherwise: not enough data yet.",
+   "why": "Stops you picking a winner on luck.",
+   "since": ""
+  },
+  "scripted_vs_typed": {
+   "label": "Scripted and free-typed",
+   "what": "Share of outgoing messages that came from a script.",
+   "how": "Script sends against all messages sent.",
+   "why": "How much the team leans on scripts.",
+   "since": ""
+  },
+  "messages_sent": {
+   "label": "Messages sent",
+   "what": "Outgoing messages.",
+   "how": "Messages your team sent to fans, counted hourly as they are stored.",
+   "why": "Workload.",
+   "since": ""
+  },
+  "messages_in": {
+   "label": "Messages received",
+   "what": "Incoming fan messages.",
+   "how": "Messages fans sent, counted hourly as they are stored.",
+   "why": "Demand.",
+   "since": ""
+  },
+  "chats_handled": {
+   "label": "Chats handled",
+   "what": "Fans a person wrote to.",
+   "how": "Distinct chats with an outgoing message from that person.",
+   "why": "Breadth of work.",
+   "since": ""
+  },
+  "active_hours": {
+   "label": "Active hours",
+   "what": "Hours with real activity.",
+   "how": "Distinct clock hours in which the person sent at least one message. Nothing is counted from being logged in.",
+   "why": "Honest online time.",
+   "since": ""
+  },
+  "stars_per_hour": {
+   "label": "Stars per active hour",
+   "what": "Earnings per hour worked.",
+   "how": "Revenue credited to the person divided by their active hours.",
+   "why": "Compare chatters fairly.",
+   "since": ""
+  },
+  "credited": {
+   "label": "Credit for a sale",
+   "what": "Who a sale belongs to.",
+   "how": "The person who sent the offer that was paid. Menu, game and channel sales have no sender and stay uncredited.",
+   "why": "The rule behind every chatter number.",
+   "since": ""
+  },
+  "response_time": {
+   "label": "Response time",
+   "what": "How fast fans get an answer.",
+   "how": "From a fan's message to the next reply in the chat. Median, and the slow tail (9 in 10 replies are faster than this). Gaps over 24 hours are left out.",
+   "why": "Fans buy from fast repliers.",
+   "since": ""
+  },
+  "first_response": {
+   "label": "First response time",
+   "what": "How fast a new fan gets the first answer.",
+   "how": "From the fan's message to the very first reply ever sent in that chat, median.",
+   "why": "The first impression.",
+   "since": ""
+  },
+  "unanswered": {
+   "label": "Unanswered chats",
+   "what": "Fans waiting right now.",
+   "how": "Chats where the fan wrote last. A live number, not tied to the period.",
+   "why": "Money waiting.",
+   "since": ""
+  },
+  "chat_conversion": {
+   "label": "Chats that bought",
+   "what": "Share of handled chats with a sale.",
+   "how": "Chats the person wrote to that also have a sale credited to them, divided by chats handled.",
+   "why": "Closing ability.",
+   "since": ""
+  },
+  "returning": {
+   "label": "New and returning buyers",
+   "what": "First-time buyers against repeat buyers.",
+   "how": "A buyer is new if their first ever sale is inside the period.",
+   "why": "Growth or loyalty?",
+   "since": ""
+  },
+  "spend_tier": {
+   "label": "Spender tiers",
+   "what": "Fans grouped by lifetime spend.",
+   "how": "All sales ever, per fan, in Star ranges.",
+   "why": "Know your whales.",
+   "since": ""
+  },
+  "ltv": {
+   "label": "Lifetime value",
+   "what": "What a buyer is worth so far.",
+   "how": "All Stars a fan has paid; the average is over fans who bought at least once.",
+   "why": "What you can spend to win a fan.",
+   "since": ""
+  },
+  "time_to_first": {
+   "label": "Time to first purchase",
+   "what": "How long a new fan takes to buy.",
+   "how": "Days from the fan's first message to their first sale, median.",
+   "why": "How patient to be.",
+   "since": ""
+  },
+  "repeat_rate": {
+   "label": "Repeat purchase rate",
+   "what": "Share of buyers who bought again.",
+   "how": "Buyers with two or more sales divided by all buyers, lifetime.",
+   "why": "Loyalty.",
+   "since": ""
+  },
+  "at_risk": {
+   "label": "At-risk big spenders",
+   "what": "Good buyers gone quiet.",
+   "how": "Fans in the top spend tiers with no purchase for 30 days and no message for 14.",
+   "why": "Win them back before they are gone.",
+   "since": ""
+  },
+  "cohort": {
+   "label": "Cohorts",
+   "what": "Fans grouped by the month they arrived.",
+   "how": "Each row is the fans first seen that month; each column is what that group spent in later months.",
+   "why": "Shows whether fans keep paying.",
+   "since": ""
+  },
+  "category": {
+   "label": "Fan category",
+   "what": "Your own fan groups.",
+   "how": "The category a fan is in today. Moves between categories are not kept as history yet.",
+   "why": "Compare groups.",
+   "since": ""
+  },
+  "window": {
+   "label": "Inside the 24 hour window",
+   "what": "Fans the bot may still message.",
+   "how": "Share of chats whose last fan message is under 24 hours old. A live number.",
+   "why": "Outside the window the bot cannot write first.",
+   "since": ""
+  },
+  "msgs_before_purchase": {
+   "label": "Messages before first purchase",
+   "what": "Conversation length before a fan first buys.",
+   "how": "Messages in and out in the chat before the hour of the first sale, median.",
+   "why": "How much chatting a sale takes.",
+   "since": ""
+  },
+  "members": {
+   "label": "Members",
+   "what": "Channel or group size.",
+   "how": "Read from Telegram once a day while the channel is managed in Starflow.",
+   "why": "Audience growth.",
+   "since": "Tracked since the channel was added to Starflow."
+  },
+  "plays": {
+   "label": "Plays",
+   "what": "Paid game plays.",
+   "how": "One per paid play recorded by the bot.",
+   "why": "Game demand.",
+   "since": ""
+  },
+  "saved_filter": {
+   "label": "Saved inbox filter",
+   "what": "Narrows the numbers to the fans a saved filter matches today.",
+   "how": "The filter runs now; a fan who matched last month but not today is left out. Sales with no chat (menu, game, channel) are left out while a filter is on.",
+   "why": "Analyse any fan group you can describe.",
+   "since": ""
+  }
+ }
+}

@@ -12,9 +12,9 @@ import { downloadFile, errorMessage } from "@/lib/api";
 
 interface Sale {
   id: number; agency_id: number; agency_name: string; star_count: number; usd_value: number;
-  commission_amount: number; is_legacy: boolean; created_at: string | null;
+  commission_amount: number; is_legacy: boolean; created_at: string | null; kind?: string;
 }
-interface Page { total: number; total_usd: number; total_commission: number; total_stars: number; legacy_count: number; sales: Sale[] }
+interface Page { total: number; total_usd: number; total_commission: number; total_stars: number; legacy_count: number; tips?: number; tip_usd?: number; sales: Sale[] }
 
 const PAGE = 50;
 
@@ -67,6 +67,7 @@ export default function SalesPage() {
               { label: "Volume", value: usd(page.total_usd) },
               { label: "Commission", value: usd(page.total_commission) },
               { label: "Stars", value: page.total_stars },
+              { label: "Tips", value: `${usd(page.tip_usd ?? 0)} (${page.tips ?? 0})` },
             ]}
           />
           <p className="text-muted-foreground">
@@ -79,6 +80,7 @@ export default function SalesPage() {
             empty="No sales match"
             columns={[
               { label: "Agency", primary: true, render: (s) => <>{s.agency_name}{s.is_legacy && <span className="ml-2 text-xs font-normal text-muted-foreground">Older record</span>}</> },
+              { label: "Kind", render: (s) => (s.kind === "tip" ? "Tip" : "Locked media") },
               { label: "Stars", align: "right", render: (s) => s.star_count },
               { label: "USD value", align: "right", render: (s) => usd(s.usd_value) },
               { label: "Commission", align: "right", render: (s) => usd(s.commission_amount) },

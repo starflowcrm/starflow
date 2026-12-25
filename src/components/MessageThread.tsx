@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, CheckCheck, Copy, ImageIcon, Lock, Reply, Star } from "lucide-react";
+import { Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Reply, Star } from "lucide-react";
 import { MessageMedia, mediaLabel, type MediaInfo } from "@/components/MessageMedia";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -47,6 +47,13 @@ function parseLockedMedia(text: string): { stars: number; caption: string; unloc
   return null;
 }
 
+/** A tip request is stored as "[Tip Request - 500 ⭐] note" and becomes "[Tip Paid - 500 ⭐] note". */
+function parseTip(text: string): { stars: number; note: string; paid: boolean } | null {
+  const match = text.match(/^\[Tip (Request|Paid)\s*[–-]\s*(\d+)\s*(?:[⭐★]|Stars?)\]\s*/i);
+  if (!match) return null;
+  return { stars: parseInt(match[2]), note: text.slice(match[0].length).trim(), paid: match[1].toLowerCase() === "paid" };
+}
+
 function formatDay(dateStr: string) {
   const d = new Date(dateStr);
   const today = new Date();
@@ -79,6 +86,26 @@ const LONG_PRESS_MS = 450;
 
 const bubbleClass = (outgoing: boolean) =>
   outgoing ? "rounded-br-md bg-bubble text-bubble-foreground" : "rounded-bl-md border bg-card text-card-foreground";
+
+function TipBubble({ tip, msg }: { tip: NonNullable<ReturnType<typeof parseTip>>; msg: Message }) {
+  return (
+    <div data-tip={tip.paid ? "paid" : "open"} className={cn("w-64 max-w-[85%] overflow-hidden rounded-xl", bubbleClass(msg.is_outgoing))}>
+      <div className="flex items-center gap-3 bg-indigo px-3.5 py-3 text-paper">
+        <HandCoins className="h-6 w-6 shrink-0 text-olive" />
+        <div className="min-w-0">
+          <div className="font-semibold">Tip request, {tip.stars} Stars</div>
+          <div className={cn("flex items-center gap-1 text-xs", tip.paid ? "font-semibold text-olive" : "text-paper/75")}>
+            {tip.paid ? <><Star className="h-3.5 w-3.5 fill-current" />Paid</> : "Waiting for the fan to pay"}
+          </div>
+        </div>
+      </div>
+      <div className="px-3.5 py-2.5">
+        {tip.note && <div className="whitespace-pre-wrap break-words">{tip.note}</div>}
+        <Meta msg={msg} />
+      </div>
+    </div>
+  );
+}
 
 function LockedMediaBubble({ locked, msg }: { locked: NonNullable<ReturnType<typeof parseLockedMedia>>; msg: Message }) {
   const Icon = locked.unlocked ? ImageIcon : Lock;
@@ -185,6 +212,7 @@ export function MessageThread({
         )}
         {messages.map((msg, i) => {
           const locked = parseLockedMedia(msg.text);
+          const tip = locked ? null : parseTip(msg.text);
           const prev = messages[i - 1];
           const newDay = !prev || new Date(prev.timestamp).toDateString() !== new Date(msg.timestamp).toDateString();
           const grouped = !newDay && prev.is_outgoing === msg.is_outgoing;
@@ -196,6 +224,8 @@ export function MessageThread({
               <div className={cn("flex", grouped ? "mt-1" : "mt-3", msg.is_outgoing ? "justify-end" : "justify-start")}>
                 {locked ? (
                   <LockedMediaBubble locked={locked} msg={msg} />
+                ) : tip ? (
+                  <TipBubble tip={tip} msg={msg} />
                 ) : (
                   <div
                     className={cn("group/msg relative max-w-[85%] select-text rounded-xl px-3.5 py-2.5 md:max-w-[70%]", bubbleClass(msg.is_outgoing), msg.deleted && "opacity-60")}

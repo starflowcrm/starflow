@@ -7,6 +7,10 @@ import { DataTable } from "@/components/ui/data-table";
 export interface Numbers {
   revenue: number;
   sales: number;
+  tips?: number;
+  tip_revenue?: number;
+  media_sales?: number;
+  media_revenue?: number;
   messages_in: number;
   messages_out: number;
   new_fans: number;
@@ -21,6 +25,7 @@ export interface Summary {
 export interface ChatterStats {
   chatters: {
     role: string; id: number | null; name: string; messages_sent: number; active_hours: number; sales: number;
+    tips?: number; tip_revenue?: number; media_sales?: number; media_revenue?: number;
     revenue: number; median_response_seconds: number | null; account_ids: number[]; is_active: boolean;
   }[];
   accounts: { id: number; name: string }[];
@@ -122,6 +127,8 @@ export function AccountsCompare({ summary }: { summary: Summary }) {
         { label: "Account", primary: true, render: (a) => a.name },
         { label: "Revenue", align: "right", render: (a) => money(a.revenue) },
         { label: "Sales", align: "right", render: (a) => a.sales },
+        { label: "Locked media", align: "right", render: (a) => money(a.media_revenue ?? a.revenue) },
+        { label: "Tips", align: "right", render: (a) => `${money(a.tip_revenue ?? 0)} (${a.tips ?? 0})` },
         { label: "Messages in", align: "right", render: (a) => a.messages_in },
         { label: "Messages out", align: "right", render: (a) => a.messages_out },
         { label: "New fans", align: "right", render: (a) => a.new_fans },
@@ -158,6 +165,8 @@ export function ChattersCompare({ stats }: { stats: ChatterStats }) {
               { label: "Active hours", align: "right", render: (c) => c.active_hours },
               { label: "Sales", align: "right", render: (c) => c.sales },
               { label: "Revenue", align: "right", render: (c) => money(c.revenue) },
+              { label: "Locked media", align: "right", render: (c) => money(c.media_revenue ?? c.revenue) },
+              { label: "Tips", align: "right", render: (c) => `${money(c.tip_revenue ?? 0)} (${c.tips ?? 0})` },
               { label: "Typical reply time", align: "right", render: (c) => duration(c.median_response_seconds) },
             ]}
           />

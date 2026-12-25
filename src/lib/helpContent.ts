@@ -91,6 +91,16 @@ export const HELP_PAGES: HelpPage[] = [
         ],
       },
       {
+        heading: "Asking for a tip",
+        body: ["A tip request asks the fan for Stars with no photo or video attached. In a conversation choose Request a tip (the hand with coins, next to the locked media button), set the amount from 1 to 10,000 Stars, add a note if you like and send."],
+        steps: [
+          "The fan gets a normal message from the account with a pay link. Tapping it opens the Stars payment in Telegram.",
+          "In the chat it shows as Tip request with the amount, and changes to Paid when the fan pays.",
+          "Tips are paid through the account's bot, so the bot must be set up first (see Bot setup). The Stars land in the bot's balance.",
+          "Analytics shows tips on their own line next to locked media, for each account and each chatter. The chatter who sent the request gets the credit.",
+        ],
+      },
+      {
         heading: "Good to know",
         body: [
           "Files in the vault are stored on Starflow's server. Keep your own originals as well; the vault is a working copy, not your only backup.",

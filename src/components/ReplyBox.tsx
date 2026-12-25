@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { Loader2, Lock, Paperclip, SendHorizontal, Smile, X, Zap } from "lucide-react";
+import { HandCoins, Loader2, Lock, Paperclip, SendHorizontal, Smile, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/states";
@@ -26,6 +26,7 @@ export function ReplyBox({
   onSend,
   onSendMedia,
   onSendLocked,
+  onRequestTip,
   disabled,
   fanName = "",
   savedReplies = [],
@@ -36,6 +37,7 @@ export function ReplyBox({
   onSend: (text: string) => Promise<void>;
   onSendMedia?: (file: File, caption: string) => Promise<void>;
   onSendLocked: () => void;
+  onRequestTip?: () => void;
   disabled?: boolean;
   fanName?: string;
   savedReplies?: SavedReply[];
@@ -225,16 +227,22 @@ export function ReplyBox({
             accept="image/*,video/*,audio/*,application/pdf,.zip,.txt,.doc,.docx"
             onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }}
           />
-          <Button variant="ghost" className="h-11 min-w-11 px-2.5 text-brand md:px-3" onClick={onSendLocked} aria-label="Send locked media">
+          <Button variant="ghost" className="h-11 min-w-10 shrink-0 px-2 text-brand md:px-3" onClick={onSendLocked} aria-label="Send locked media">
             <Lock />
             <span className="max-lg:hidden">Send locked</span>
           </Button>
+          {onRequestTip && (
+            <Button variant="ghost" className="h-11 min-w-10 shrink-0 px-2 text-brand md:px-3" onClick={onRequestTip} aria-label="Request a tip" title="Request a tip">
+              <HandCoins />
+              <span className="max-xl:hidden">Request tip</span>
+            </Button>
+          )}
           {onSendMedia && (
             <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0" onClick={() => fileRef.current?.click()} aria-label="Attach a photo, video or file" title="Attach a photo, video or file">
               <Paperclip />
             </Button>
           )}
-          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-[380px]:hidden sm:max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-[430px]:hidden sm:max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
             <Zap />
           </Button>
           <Textarea

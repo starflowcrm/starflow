@@ -24,6 +24,7 @@ import { SavedRepliesDialog } from "@/components/SavedRepliesDialog";
 import { Input, Select } from "@/components/ui/input";
 import { fanName } from "@/components/ConversationList";
 import { SendLockedModal } from "@/components/SendLockedModal";
+import { TipRequestModal } from "@/components/TipRequestModal";
 import {
   getAuthData,
   conversationsApi,
@@ -107,6 +108,7 @@ export default function InboxPage() {
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
+  const [tipModalOpen, setTipModalOpen] = useState(false);
   // The WS handler is registered once; a ref avoids it closing over a stale
   // selected conversation.
   const selectedConvIdRef = useRef<number | null>(null);
@@ -760,6 +762,7 @@ export default function InboxPage() {
                   onSend={handleSend}
                   onSendMedia={handleSendMedia}
                   onSendLocked={() => setLockedModalOpen(true)}
+                  onRequestTip={() => setTipModalOpen(true)}
                   fanName={selectedConv.nickname || selectedConv.peer_name}
                   savedReplies={savedReplies}
                   onManageReplies={canManage ? () => setRepliesDialogOpen(true) : undefined}
@@ -788,6 +791,15 @@ export default function InboxPage() {
                   onOpenChange={setLockedModalOpen}
                   conversationId={selectedConv.id}
                   conversationAccountId={selectedConv.telegram_account_id}
+                  onSent={addSentMessage}
+                />
+
+                <TipRequestModal
+                  key={tipModalOpen ? "tip-open" : "tip-closed"}
+                  open={tipModalOpen}
+                  onOpenChange={setTipModalOpen}
+                  conversationId={selectedConv.id}
+                  fanName={selectedConv.nickname || selectedConv.peer_name}
                   onSent={addSentMessage}
                 />
               </>

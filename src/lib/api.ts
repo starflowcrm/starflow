@@ -246,6 +246,12 @@ export const messagesApi = {
   },
   sendPaidMediaForm: (formData: FormData) =>
     requestForm("/messages/send-paid-media-form", formData),
+  /** Ask the fan for Stars with no media attached. */
+  sendTipRequest: (conversationId: number, starCount: number, note: string) =>
+    request("/messages/send-tip-request", {
+      method: "POST",
+      body: JSON.stringify({ conversation_id: conversationId, star_count: starCount, note }),
+    }),
 };
 
 // Saved replies

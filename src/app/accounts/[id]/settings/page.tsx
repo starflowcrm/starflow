@@ -24,6 +24,14 @@ interface Account {
   has_proxy_password?: boolean;
 }
 
+interface BotConnection {
+  status: "no_bot" | "not_connected" | "problem" | "disabled" | "no_reply" | "ready" | "unknown";
+  message: string;
+  can_reply: boolean | null;
+  fix_steps: string[];
+  checked_at: string | null;
+}
+
 export default function AccountSettingsPage() {
   const router = useRouter();
   const params = useParams();
@@ -45,6 +53,8 @@ export default function AccountSettingsPage() {
   const [hasBotToken, setHasBotToken] = useState(false);
   const [botTokenPreview, setBotTokenPreview] = useState<string | null>(null);
   const [botToken, setBotToken] = useState("");
+  const [connection, setConnection] = useState<BotConnection | null>(null);
+  const [checking, setChecking] = useState(false);
   const [businessConnectionId, setBusinessConnectionId] = useState("");
   const [botSaving, setBotSaving] = useState(false);
   const [botError, setBotError] = useState("");
@@ -66,7 +76,8 @@ export default function AccountSettingsPage() {
           setHasProxyPassword(!!found.has_proxy_password);
         }
       }),
-      botTokenApi.get(accountId).then((data: { has_bot_token: boolean; bot_token_preview: string | null; business_connection_id: string | null }) => {
+      botTokenApi.get(accountId).then((data: { has_bot_token: boolean; bot_token_preview: string | null; business_connection_id: string | null; connection?: BotConnection }) => {
+        setConnection(data.connection ?? null);
         setHasBotToken(data.has_bot_token);
         setBotTokenPreview(data.bot_token_preview);
         setBusinessConnectionId(data.business_connection_id || "");
@@ -115,12 +126,24 @@ export default function AccountSettingsPage() {
       setHasBotToken(!!result.bot_token);
       setBotTokenPreview(result.bot_token);
       setBusinessConnectionId(result.business_connection_id || "");
+      setConnection(result.connection ?? null);
       setBotToken("");
       setBotSuccess("Bot settings saved");
       setTimeout(() => setBotSuccess(""), 3000);
     } catch (err) {
       setBotError(err instanceof Error ? err.message : "Failed to save");
     } finally { setBotSaving(false); }
+  };
+
+  const handleCheckBot = async () => {
+    setChecking(true); setBotError("");
+    try {
+      const data = await botTokenApi.get(accountId);
+      setConnection(data.connection ?? null);
+      setBusinessConnectionId(data.business_connection_id || "");
+    } catch (err) {
+      setBotError(errorMessage(err, "Could not check the bot. Try again."));
+    } finally { setChecking(false); }
   };
 
   const back = { href: `/accounts/${accountId}`, label: "Account" };
@@ -147,6 +170,21 @@ export default function AccountSettingsPage() {
           </div>
 
           {hasBotToken && botTokenPreview && <Notice tone="success">Bot connected: {botTokenPreview}</Notice>}
+          {hasBotToken && connection && connection.status !== "no_bot" && (
+            <div data-bot-state={connection.status} className="space-y-3">
+              <Notice tone={connection.status === "ready" ? "success" : connection.status === "unknown" ? "info" : "error"}>
+                {connection.message}
+              </Notice>
+              {connection.fix_steps.length > 0 && (
+                <ol className="list-decimal space-y-1.5 pl-5">
+                  {connection.fix_steps.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+              )}
+              <Button variant="secondary" className="max-md:w-full" onClick={handleCheckBot} disabled={checking}>
+                {checking ? "Checking..." : "Check again"}
+              </Button>
+            </div>
+          )}
           {botError && <Notice>{botError}</Notice>}
           {botSuccess && <Notice tone="success">{botSuccess}</Notice>}
 

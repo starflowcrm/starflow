@@ -635,3 +635,29 @@ export const channelsApi = {
   subscribers: (id: number, link: string): Promise<{ subscribers: ChannelPerson[] }> => post(`/channels/${id}/subscription-links/subscribers`, { link }),
   syncSales: (id: number): Promise<{ added: number }> => post(`/channels/${id}/sync-sales`),
 };
+
+// Content menus and tip games, sold by the creator account's bot
+export interface MenuItemRow { id?: number; section: string; name: string; teaser: string | null; price: number | null; vault_ids: number[]; is_custom: boolean; sold?: number }
+export interface SellMenu { id: number; account_id: number; account_name: string | null; name: string; intro: string | null; is_active: boolean; link: string | null; preview: string; items: MenuItemRow[] }
+export interface PrizeRow { id?: number; label: string; weight: number; vault_item_id: number | null; percent?: number }
+export interface SellGame { id: number; account_id: number; account_name: string | null; kind: string; name: string; intro: string | null; price: number; is_active: boolean; plays: number; link: string | null; preview: string; prizes: PrizeRow[] }
+export interface SellTodo { id: number; account_id: number; conversation_id: number | null; fan_name: string | null; kind: "custom" | "prize"; text: string; created_at: string }
+export interface SellPlay { id: number; game: string; fan_name: string | null; prize: string; roll: number; odds: { label: string; percent: number }[]; delivered: boolean; created_at: string }
+export interface SellSale { id: number; kind: string; place: string; paid_to: string; stars: number; fan_name: string | null; created_at: string; refunded_at: string | null; can_refund: boolean }
+export interface SellEverything { menus: SellMenu[]; games: SellGame[]; todos: SellTodo[]; game_kinds: Record<string, string>; sections: string[]; plays?: SellPlay[]; sales?: SellSale[] }
+export interface MenuBody { account_id: number; name: string; intro: string | null; is_active: boolean; items: MenuItemRow[] }
+export interface GameBody { account_id: number; kind: string; name: string; intro: string | null; price: number; is_active: boolean; prizes: PrizeRow[] }
+export type SellTarget = { conversation_id: number; text?: string } | { channel_id: number; text?: string };
+
+export const sellApi = {
+  all: (): Promise<SellEverything> => request("/sell"),
+  saveMenu: (id: number | null, body: MenuBody): Promise<SellMenu> =>
+    id ? request(`/sell/menus/${id}`, { method: "PUT", body: JSON.stringify(body) }) : post("/sell/menus", body),
+  deleteMenu: (id: number) => request(`/sell/menus/${id}`, { method: "DELETE" }),
+  saveGame: (id: number | null, body: GameBody): Promise<SellGame> =>
+    id ? request(`/sell/games/${id}`, { method: "PUT", body: JSON.stringify(body) }) : post("/sell/games", body),
+  deleteGame: (id: number) => request(`/sell/games/${id}`, { method: "DELETE" }),
+  send: (what: "menus" | "games", id: number, target: SellTarget) => post(`/sell/${what}/${id}/send`, target),
+  todoDone: (id: number) => post(`/sell/todos/${id}/done`),
+  refund: (saleId: number) => post(`/sell/sales/${saleId}/refund`),
+};

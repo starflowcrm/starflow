@@ -392,4 +392,64 @@ export const HELP_PAGES: HelpPage[] = [
       },
     ],
   },
+  {
+    slug: "menus-and-games",
+    title: "Content menus and tip games",
+    description: "A price list and games your fans open in the creator's bot, pay for in Stars and get right away.",
+    sections: [
+      {
+        heading: "How it works for the fan",
+        body: [
+          "Each menu and each game has its own link. The link opens the creator account's bot. The fan sees the list, taps a line, pays in Stars and the bot sends the photos or videos in the same chat within seconds. Saving and forwarding are switched off on what the bot sends.",
+          "The bot only ever answers a fan who opened it. It never writes first.",
+        ],
+      },
+      {
+        heading: "Building a menu",
+        body: ["Menus and games, then New under Content menus. A menu belongs to one creator account."],
+        steps: [
+          "Give it a name and, if you like, a line under the name.",
+          "Add a line: pick a section (Photos, Videos, Bundles, Customs), a name, a one line teaser and a price in Stars.",
+          "Tick what the fan gets from the vault. Tick several for a bundle (up to 10).",
+          "A Customs line has no price. When a fan taps it, a request lands in To do, with a link to the chat, so the chatter agrees the details and the price in the conversation.",
+        ],
+      },
+      {
+        heading: "Sending a menu or a game",
+        body: [
+          "Send puts a short message with the link in one place: one private chat (a chatter or you, as the creator account), or one post on a channel you added under Channels. You confirm each send and it goes out right away.",
+          "There is no send to many chats and no timer. To offer it to several fans, send it in each chat yourself. You can also copy the link and paste it anywhere, such as a pinned channel post or the account's bio.",
+        ],
+      },
+      {
+        heading: "Already bought",
+        body: ["A fan who bought a line is never charged for it again. If they tap it again the bot says so and sends it once more for free. After a refund the line counts as not bought."],
+      },
+      {
+        heading: "Tip games",
+        body: [
+          "Four games: Spin the wheel, Mystery box, Scratch card and Dice roll. You set the price per play and the prizes. Each prize has a share: a prize with 3 comes up three times as often as a prize with 1.",
+          "The rules that keep it clean: every play wins a prize, a prize is content from the vault or a perk (a voice note, a name on the wall), never Stars or money, and the fan sees every prize and its chance in percent before paying. In a mystery box every prize must be a vault item priced at the play price or more, so the fan always gets at least what they paid for.",
+          "The draw is made on Starflow's server at the moment of payment. Every play, on record shows the fan, the prize, the random number drawn and the chances at that moment. A content prize is sent by the bot at once. A perk lands in To do for a chatter to hand over.",
+          "Each play is a sale line with the game as its type.",
+        ],
+      },
+      {
+        heading: "Refunds",
+        body: [
+          "Under Recent sales and refunds, Refund gives a fan their Stars back through the bot that took them. It works for tips, menu items and game plays. Telegram takes the Stars from the bot's balance. The sale stays on the list, marked refunded, and Starflow's commission on it is given back.",
+          "Locked media in a chat and channel payments (paid posts, subscriptions) cannot be refunded from Starflow: Telegram gives no way to do that for them here.",
+        ],
+      },
+      {
+        heading: "Not built, and why",
+        body: [
+          "Auction, tip goal with a shared unlock, and countdown offers: each needs Starflow to post or message on a timer when the time runs out, or to message everyone who took part. Starflow does not send on timers or to many chats. A tip goal also takes money for something that may never be reached.",
+          "Top fans shoutout: publishing what a fan spent needs that fan's agreement, so there is no automatic post.",
+          "Blurred cover pictures on menu lines and an animated wheel: the menu is text and buttons for now.",
+          "Prizes in Stars or money: not allowed on Telegram and treated as gambling in most countries.",
+        ],
+      },
+    ],
+  },
 ];

@@ -17,6 +17,7 @@ import {
   Moon,
   MoreHorizontal,
   Images,
+  Gift,
   Smartphone,
   Sun,
   Users,
@@ -45,7 +46,8 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const settings = item("/settings", "Settings", Settings);
   const vault = item("/vault", "Vault", Images, inVault);
   const scripts = item("/scripts", "Scripts", Zap);
-  if (role !== "agency") return { all: [inbox, vault, scripts, help, settings], tabs: [inbox, vault, scripts], more: [help, settings] };
+  const sell = item("/sell", "Menus and games", Gift);
+  if (role !== "agency") return { all: [inbox, vault, scripts, sell, help, settings], tabs: [inbox, vault, scripts], more: [sell, help, settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
   const chatters = item("/chatters", "Chatters", Users);
@@ -54,9 +56,9 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const welcome = item("/welcome", "Get started", ListChecks);
   const channels = item("/channels", "Channels", Megaphone);
   return {
-    all: [inbox, accounts, vault, scripts, channels, chatters, analytics, billing, settings, help],
+    all: [inbox, accounts, vault, scripts, channels, sell, chatters, analytics, billing, settings, help],
     tabs: [inbox, accounts, vault, chatters],
-    more: [scripts, channels, analytics, billing, settings, welcome, help],
+    more: [scripts, channels, sell, analytics, billing, settings, welcome, help],
   };
 }
 

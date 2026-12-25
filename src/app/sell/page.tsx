@@ -1,0 +1,379 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Check, Copy, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { AppShell } from "@/components/shell/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import {
+  accountsApi, channelsApi, conversationsApi, errorMessage, getAuthData, sellApi, vaultApi,
+  type GameBody, type ManagedChat, type MenuBody, type MenuItemRow, type PrizeRow, type SellEverything, type SellGame, type SellMenu,
+} from "@/lib/api";
+
+type Account = { id: number; display_name: string | null; phone: string };
+type VaultRow = { id: number; name: string; media_type: string; default_star_price: number };
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const digits = (v: string) => v.replace(/\D/g, "");
+
+function Card({ title, hint, children, action }: { title: string; hint?: string; children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border bg-card p-4">
+      <div className="mb-3 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">{title}</h2>
+          {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function useVault(accountId: number | null) {
+  const [items, setItems] = useState<VaultRow[]>([]);
+  useEffect(() => {
+    if (accountId == null) return;
+    vaultApi.list(accountId).then((r) => setItems((Array.isArray(r) ? r : r.items || []).filter((i: VaultRow) => i.media_type))).catch(() => setItems([]));
+  }, [accountId]);
+  return items;
+}
+
+function AccountPick({ accounts, value, onChange, locked }: { accounts: Account[]; value: number | null; onChange: (id: number) => void; locked: boolean }) {
+  return (
+    <div>
+      <Label htmlFor="sell-account">Creator account</Label>
+      <Select id="sell-account" value={value ?? ""} disabled={locked} onChange={(e) => onChange(Number(e.target.value))}>
+        {accounts.map((a) => <option key={a.id} value={a.id}>{a.display_name || a.phone}</option>)}
+      </Select>
+    </div>
+  );
+}
+
+function MenuDialog({ menu, accounts, sections, onClose, onSaved }: { menu: SellMenu | "new"; accounts: Account[]; sections: string[]; onClose: () => void; onSaved: () => void }) {
+  const old = menu === "new" ? null : menu;
+  const [accountId, setAccountId] = useState<number | null>(old?.account_id ?? accounts[0]?.id ?? null);
+  const [name, setName] = useState(old?.name ?? "");
+  const [intro, setIntro] = useState(old?.intro ?? "");
+  const [items, setItems] = useState<MenuItemRow[]>(old?.items ?? [{ section: "Photos", name: "", teaser: "", price: 100, vault_ids: [], is_custom: false }]);
+  const [error, setError] = useState("");
+  const vault = useVault(accountId);
+  const edit = (n: number, change: Partial<MenuItemRow>) => setItems((rows) => rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
+  const save = async () => {
+    if (accountId == null) return;
+    const body: MenuBody = { account_id: accountId, name: name.trim(), intro: intro.trim() || null, is_active: true,
+      items: items.map((i) => ({ ...i, name: i.name.trim(), teaser: i.teaser?.trim() || null, is_custom: i.section === "Customs" && i.vault_ids.length === 0 })) };
+    try { await sellApi.saveMenu(old?.id ?? null, body); onSaved(); onClose(); } catch (err) { setError(errorMessage(err, "Could not save the menu")); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] space-y-4 overflow-y-auto md:max-w-xl">
+        <DialogHeader><DialogTitle>{old ? "Edit menu" : "New menu"}</DialogTitle></DialogHeader>
+        <AccountPick accounts={accounts} value={accountId} onChange={setAccountId} locked={!!old} />
+        <div><Label htmlFor="menu-name">Menu name</Label><Input id="menu-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="December menu" /></div>
+        <div><Label htmlFor="menu-intro">A line under the name (optional)</Label><Textarea id="menu-intro" rows={2} maxLength={500} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+        {items.map((item, n) => {
+          const custom = item.section === "Customs";
+          return (
+            <div key={n} className="space-y-2 rounded-lg border p-3">
+              <div className="flex gap-2">
+                <Select aria-label="Section" className="w-32 shrink-0" value={item.section} onChange={(e) => edit(n, { section: e.target.value })}>
+                  {sections.map((s) => <option key={s}>{s}</option>)}
+                </Select>
+                <Input aria-label="Name" maxLength={40} placeholder="Name the fan sees" value={item.name} onChange={(e) => edit(n, { name: e.target.value })} />
+                <Button variant="ghost" size="icon" aria-label="Remove line" disabled={items.length === 1} onClick={() => setItems((rows) => rows.filter((_, i) => i !== n))}><Trash2 className="h-4 w-4" /></Button>
+              </div>
+              <Input aria-label="Teaser" maxLength={120} placeholder="One line teaser (optional)" value={item.teaser ?? ""} onChange={(e) => edit(n, { teaser: e.target.value })} />
+              {custom ? <p className="text-sm text-muted-foreground">A customs line has no price. When a fan taps it, a request lands in To do for the chatter to agree the details in the chat.</p> : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor={`price-${n}`} className="shrink-0">Price in Stars</Label>
+                    <Input id={`price-${n}`} className="w-28" inputMode="numeric" value={item.price ?? ""} onChange={(e) => edit(n, { price: Number(digits(e.target.value)) || null })} />
+                  </div>
+                  <p className="text-sm text-muted-foreground">What the fan gets (tick one, or several for a bundle):</p>
+                  <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                    {vault.length === 0 && <p className="text-sm text-muted-foreground">The vault is empty for this account.</p>}
+                    {vault.map((v) => {
+                      const on = item.vault_ids.includes(v.id);
+                      return (
+                        <button key={v.id} type="button" aria-pressed={on}
+                          onClick={() => edit(n, { vault_ids: on ? item.vault_ids.filter((x) => x !== v.id) : [...item.vault_ids, v.id] })}
+                          className={`min-h-9 rounded-full border px-3 text-sm ${on ? "border-brand bg-brand/15 font-medium" : "text-muted-foreground"}`}>
+                          {v.media_type === "video" ? "🎬" : "📷"} {v.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
+        <Button variant="outline" size="sm" onClick={() => setItems((rows) => [...rows, { section: "Photos", name: "", teaser: "", price: 100, vault_ids: [], is_custom: false }])}><Plus className="mr-1 h-4 w-4" />Add a line</Button>
+        {error && <Notice>{error}</Notice>}
+        <Button className="w-full" onClick={save}>Save menu</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GameDialog({ game, accounts, kinds, onClose, onSaved }: { game: SellGame | "new"; accounts: Account[]; kinds: Record<string, string>; onClose: () => void; onSaved: () => void }) {
+  const old = game === "new" ? null : game;
+  const [accountId, setAccountId] = useState<number | null>(old?.account_id ?? accounts[0]?.id ?? null);
+  const [kind, setKind] = useState(old?.kind ?? "wheel");
+  const [name, setName] = useState(old?.name ?? "");
+  const [intro, setIntro] = useState(old?.intro ?? "");
+  const [price, setPrice] = useState(String(old?.price ?? 50));
+  const [prizes, setPrizes] = useState<PrizeRow[]>(old?.prizes.length ? old.prizes : [{ label: "", weight: 3, vault_item_id: null }, { label: "", weight: 1, vault_item_id: null }]);
+  const [error, setError] = useState("");
+  const vault = useVault(accountId);
+  const total = prizes.reduce((sum, p) => sum + (p.weight || 0), 0) || 1;
+  const edit = (n: number, change: Partial<PrizeRow>) => setPrizes((rows) => rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
+  const save = async () => {
+    if (accountId == null) return;
+    const body: GameBody = { account_id: accountId, kind, name: name.trim(), intro: intro.trim() || null, price: Number(price) || 0, is_active: true,
+      prizes: prizes.map((p) => ({ label: p.label.trim(), weight: p.weight || 1, vault_item_id: p.vault_item_id })) };
+    try { await sellApi.saveGame(old?.id ?? null, body); onSaved(); onClose(); } catch (err) { setError(errorMessage(err, "Could not save the game")); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] space-y-4 overflow-y-auto md:max-w-xl">
+        <DialogHeader><DialogTitle>{old ? "Edit game" : "New game"}</DialogTitle></DialogHeader>
+        <AccountPick accounts={accounts} value={accountId} onChange={setAccountId} locked={!!old} />
+        <div className="flex gap-2">
+          <div className="flex-1"><Label htmlFor="game-kind">Game</Label>
+            <Select id="game-kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(kinds).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select></div>
+          <div className="w-32"><Label htmlFor="game-price">Stars per play</Label><Input id="game-price" inputMode="numeric" value={price} onChange={(e) => setPrice(digits(e.target.value))} /></div>
+        </div>
+        <div><Label htmlFor="game-name">Name</Label><Input id="game-name" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Friday wheel" /></div>
+        <div><Label htmlFor="game-intro">A line under the name (optional)</Label><Textarea id="game-intro" rows={2} maxLength={500} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+        <Notice tone="info">
+          Every play wins one prize. A prize is content from the vault or a perk a chatter hands over (a voice note, a name on a list). Never Stars or money.
+          The fan sees the chances below before paying.{kind === "mystery_box" ? " In a mystery box every prize must be a vault item priced at the play price or more." : ""}
+        </Notice>
+        {prizes.map((p, n) => (
+          <div key={n} className="space-y-2 rounded-lg border p-3">
+            <div className="flex gap-2">
+              <Input aria-label="Prize" maxLength={60} placeholder="Prize the fan sees" value={p.label} onChange={(e) => edit(n, { label: e.target.value })} />
+              <Button variant="ghost" size="icon" aria-label="Remove prize" disabled={prizes.length <= 2} onClick={() => setPrizes((rows) => rows.filter((_, i) => i !== n))}><Trash2 className="h-4 w-4" /></Button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Select aria-label="What is handed over" value={p.vault_item_id ?? ""} onChange={(e) => edit(n, { vault_item_id: Number(e.target.value) || null })}>
+                <option value="">A perk, handed over by a chatter</option>
+                {vault.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.default_star_price} Stars)</option>)}
+              </Select>
+              <Input aria-label="Share" className="w-16 shrink-0" inputMode="numeric" value={p.weight || ""} onChange={(e) => edit(n, { weight: Number(digits(e.target.value)) || 0 })} />
+              <span className="w-14 shrink-0 text-right text-sm text-muted-foreground">{Math.round((1000 * (p.weight || 0)) / total) / 10}%</span>
+            </div>
+          </div>
+        ))}
+        <p className="text-sm text-muted-foreground">The number next to each prize is its share. A prize with 3 comes up three times as often as a prize with 1.</p>
+        <Button variant="outline" size="sm" disabled={prizes.length >= 12} onClick={() => setPrizes((rows) => [...rows, { label: "", weight: 1, vault_item_id: null }])}><Plus className="mr-1 h-4 w-4" />Add a prize</Button>
+        {error && <Notice>{error}</Notice>}
+        <Button className="w-full" onClick={save}>Save game</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type Sendable = { what: "menus" | "games"; id: number; name: string; account_id: number; link: string | null };
+
+/** One chat or one channel post, now. Never many, never later. */
+function SendDialog({ item, isAgency, onClose }: { item: Sendable; isAgency: boolean; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [fans, setFans] = useState<{ id: number; peer_name: string; telegram_account_id: number }[]>([]);
+  const [channels, setChannels] = useState<ManagedChat[]>([]);
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ label: string; target: { conversation_id: number } | { channel_id: number } } | null>(null);
+  useEffect(() => { if (isAgency) channelsApi.list().then((r) => setChannels(r.channels.filter((c) => c.account_id === item.account_id))).catch(() => setChannels([])); }, [isAgency, item.account_id]);
+  useEffect(() => {
+    if (q.trim().length < 2) { setFans([]); return; }
+    const t = setTimeout(() => conversationsApi.search(q).then((r) => setFans((r.conversations || []).filter((c: { telegram_account_id: number }) => c.telegram_account_id === item.account_id))).catch(() => setFans([])), 250);
+    return () => clearTimeout(t);
+  }, [q, item.account_id]);
+  const send = async () => {
+    if (!confirm) return;
+    try { await sellApi.send(item.what, item.id, { ...confirm.target, text: text.trim() || undefined }); setMsg({ ok: true, text: `Sent to ${confirm.label}.` }); }
+    catch (err) { setMsg({ ok: false, text: errorMessage(err, "Could not send it") }); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="space-y-4 md:max-w-md">
+        <DialogHeader><DialogTitle>Send &quot;{item.name}&quot;</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">The fan gets a short message with a link. The link opens the creator&apos;s bot, where they pick, pay in Stars and get it right away. It goes to one chat or one channel post at a time, now.</p>
+        <div><Label htmlFor="send-text">Your message above the link (optional)</Label><Textarea id="send-text" rows={2} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></div>
+        <div>
+          <Label htmlFor="send-fan">Send in one chat</Label>
+          <Input id="send-fan" placeholder="Type a fan's name" value={q} onChange={(e) => setQ(e.target.value)} />
+          <ul className="mt-1 max-h-40 divide-y overflow-y-auto">
+            {fans.map((f) => (
+              <li key={f.id} className="flex items-center gap-2 py-1.5"><span className="min-w-0 flex-1 truncate">{f.peer_name}</span>
+                <Button size="sm" variant="outline" onClick={() => { setMsg(null); setConfirm({ label: f.peer_name, target: { conversation_id: f.id } }); }}>Send</Button></li>
+            ))}
+          </ul>
+        </div>
+        {isAgency && (
+          <div>
+            <p className="text-sm font-medium">Or post it once on a channel</p>
+            {channels.length === 0 ? <p className="text-sm text-muted-foreground">No channel of this account is added yet. Add one on the Channels page.</p> : (
+              <ul className="divide-y">
+                {channels.map((c) => (
+                  <li key={c.id} className="flex items-center gap-2 py-1.5"><span className="min-w-0 flex-1 truncate">{c.title}</span>
+                    <Button size="sm" variant="outline" onClick={() => { setMsg(null); setConfirm({ label: c.title, target: { channel_id: c.id } }); }}>Post</Button></li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {msg && <Notice tone={msg.ok ? "success" : "error"}>{msg.text}</Notice>}
+        <ConfirmDialog open={!!confirm} title={`Send to ${confirm?.label}?`} description="It goes out right away." confirmLabel="Send now" onConfirm={send} onClose={() => setConfirm(null)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LinkRow({ link }: { link: string | null }) {
+  const [copied, setCopied] = useState(false);
+  if (!link) return <p className="text-sm text-warning">This account has no bot yet, so there is no link. Set the bot up on the account first.</p>;
+  return (
+    <button type="button" className="flex min-h-9 max-w-full items-center gap-1.5 text-left text-sm text-brand"
+      onClick={() => navigator.clipboard.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
+      {copied ? <Check className="h-4 w-4 shrink-0" /> : <Copy className="h-4 w-4 shrink-0" />}<span className="truncate">{copied ? "Copied" : link}</span>
+    </button>
+  );
+}
+
+export default function SellPage() {
+  const isAgency = getAuthData()?.role === "agency";
+  const [data, setData] = useState<SellEverything | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [error, setError] = useState("");
+  const [menu, setMenu] = useState<SellMenu | "new" | null>(null);
+  const [game, setGame] = useState<SellGame | "new" | null>(null);
+  const [sending, setSending] = useState<Sendable | null>(null);
+  const [removing, setRemoving] = useState<{ title: string; run: () => Promise<unknown> } | null>(null);
+  const [refunding, setRefunding] = useState<number | null>(null);
+  const load = useCallback(() => sellApi.all().then((r) => { setData(r); setError(""); }).catch((err) => setError(errorMessage(err, "Could not load"))), []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (isAgency) accountsApi.list().then((r) => setAccounts(Array.isArray(r) ? r : r.accounts || [])).catch(() => setAccounts([])); }, [isAgency]);
+  const act = (job: Promise<unknown>) => job.then(load).catch((err) => setError(errorMessage(err, "That did not work")));
+
+  return (
+    <AppShell title="Menus and games" description="A price list and tip games your fans open in the creator's bot, pay for in Stars and get right away.">
+      <div className="space-y-4">
+        {error && <Notice onRetry={load}>{error}</Notice>}
+        {!data && !error && <Loading className="py-10" />}
+        {data && (
+          <>
+            {data.todos.length > 0 && (
+              <Card title={`To do (${data.todos.length})`} hint="Things a person has to hand over: custom requests from a menu, perks won in a game, and anything the bot could not send.">
+                <ul className="divide-y">
+                  {data.todos.map((t) => (
+                    <li key={t.id} className="flex items-center gap-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{t.fan_name || "A fan"} <Badge variant="secondary">{t.kind === "custom" ? "Custom request" : "Hand over"}</Badge></p>
+                        <p className="text-sm text-muted-foreground">{t.text} · {when(t.created_at)}</p>
+                        {t.conversation_id
+                          ? <Link className="text-sm text-brand underline" href={`/inbox?c=${t.conversation_id}`}>Open the chat</Link>
+                          : <p className="text-sm text-muted-foreground">This fan has no chat with the creator account yet. Find them in Telegram by name.</p>}
+                      </div>
+                      <Button size="sm" variant="outline" onClick={() => act(sellApi.todoDone(t.id))}><Check className="mr-1 h-4 w-4" />Done</Button>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+
+            <Card title="Content menus" hint="A price list of vault items and bundles. The fan taps a line, pays, and the bot sends it. A fan who already bought a line gets it again free and is never charged twice."
+              action={isAgency ? <Button size="sm" onClick={() => setMenu("new")}><Plus className="mr-1 h-4 w-4" />New</Button> : undefined}>
+              {data.menus.length === 0 ? <EmptyState title="No menu yet">{isAgency ? "Make one from the vault. It takes a minute." : "Your agency has not made a menu yet."}</EmptyState> : (
+                <ul className="divide-y">
+                  {data.menus.map((m) => (
+                    <li key={m.id} className="space-y-1.5 py-3">
+                      <p className="font-medium">{m.name} <span className="text-sm font-normal text-muted-foreground">· {m.account_name || "account"}</span></p>
+                      <p className="text-sm text-muted-foreground">{m.items.map((i) => `${i.name}${i.is_custom ? "" : ` ${i.price} Stars`}${i.sold ? `, sold ${i.sold}` : ""}`).join(" · ")}</p>
+                      <LinkRow link={m.link} />
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" variant="outline" disabled={!m.link} onClick={() => setSending({ what: "menus", id: m.id, name: m.name, account_id: m.account_id, link: m.link })}><Send className="mr-1 h-4 w-4" />Send</Button>
+                        {isAgency && <Button size="sm" variant="ghost" onClick={() => setMenu(m)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
+                        {isAgency && <Button size="sm" variant="danger" onClick={() => setRemoving({ title: `Delete the menu "${m.name}"?`, run: () => sellApi.deleteMenu(m.id) })}><Trash2 className="mr-1 h-4 w-4" />Delete</Button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card title="Tip games" hint="Spin the wheel, mystery box, scratch card and dice. Every play wins content or a perk, the chances are shown before the fan pays, and the draw is made on Starflow's server and kept below."
+              action={isAgency ? <Button size="sm" onClick={() => setGame("new")}><Plus className="mr-1 h-4 w-4" />New</Button> : undefined}>
+              {data.games.filter((g) => g.is_active).length === 0 ? <EmptyState title="No game yet">{isAgency ? "Pick a game, a price per play and the prizes." : "Your agency has not made a game yet."}</EmptyState> : (
+                <ul className="divide-y">
+                  {data.games.filter((g) => g.is_active).map((g) => (
+                    <li key={g.id} className="space-y-1.5 py-3">
+                      <p className="font-medium">{g.name} <span className="text-sm font-normal text-muted-foreground">· {data.game_kinds[g.kind]} · {g.account_name || "account"}</span></p>
+                      <p className="text-sm text-muted-foreground"><span className="text-success">{g.price} Stars a play</span> · played {g.plays} times · {g.prizes.map((p) => `${p.label} ${p.percent}%`).join(", ")}</p>
+                      <LinkRow link={g.link} />
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" variant="outline" disabled={!g.link} onClick={() => setSending({ what: "games", id: g.id, name: g.name, account_id: g.account_id, link: g.link })}><Send className="mr-1 h-4 w-4" />Send</Button>
+                        {isAgency && <Button size="sm" variant="ghost" onClick={() => setGame(g)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
+                        {isAgency && <Button size="sm" variant="danger" onClick={() => setRemoving({ title: `End the game "${g.name}"?`, run: () => sellApi.deleteGame(g.id) })}><Trash2 className="mr-1 h-4 w-4" />End</Button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {data.plays && (
+              <Card title="Every play, on record" hint="The random number is drawn on the server when the fan pays. It and the chances at that moment are kept, so any result can be checked.">
+                {data.plays.length === 0 ? <p className="text-sm text-muted-foreground">No plays yet.</p> : (
+                  <ul className="divide-y">
+                    {data.plays.map((p) => (
+                      <li key={p.id} className="py-2">
+                        <p><span className="font-medium">{p.fan_name || "A fan"}</span> won {p.prize} <span className="text-sm text-muted-foreground">in {p.game} · {when(p.created_at)}</span></p>
+                        <p className="break-words text-sm text-muted-foreground">Draw {p.roll} · chances {p.odds.map((o) => `${o.label} ${o.percent}%`).join(", ")}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
+
+            {data.sales && (
+              <Card title="Recent sales and refunds" hint="A refund gives the fan their Stars back through the bot that took them. It works for tips, menu items and game plays. Locked media and channel payments cannot be refunded from here.">
+                {data.sales.length === 0 ? <p className="text-sm text-muted-foreground">No sales yet.</p> : (
+                  <ul className="divide-y">
+                    {data.sales.map((s) => (
+                      <li key={s.id} className="flex items-center gap-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <p><span className="font-semibold text-success">{s.stars} Stars</span> · {data.game_kinds[s.kind] || s.kind.replace("_", " ")}{s.fan_name ? ` · ${s.fan_name}` : ""}</p>
+                          <p className="text-sm text-muted-foreground">{when(s.created_at)} · paid to the {s.paid_to}{s.refunded_at ? ` · refunded ${when(s.refunded_at)}` : ""}</p>
+                        </div>
+                        {s.can_refund && <Button size="sm" variant="outline" onClick={() => setRefunding(s.id)}><Undo2 className="mr-1 h-4 w-4" />Refund</Button>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
+            <p className="text-sm text-muted-foreground"><Link className="text-brand underline" href="/docs/menus-and-games">How menus and games work, and what is not built</Link></p>
+          </>
+        )}
+      </div>
+      {menu && data && <MenuDialog menu={menu} accounts={accounts} sections={data.sections} onClose={() => setMenu(null)} onSaved={load} />}
+      {game && data && <GameDialog game={game} accounts={accounts} kinds={data.game_kinds} onClose={() => setGame(null)} onSaved={load} />}
+      {sending && <SendDialog item={sending} isAgency={isAgency} onClose={() => setSending(null)} />}
+      <ConfirmDialog open={!!removing} title={removing?.title || ""} description="Fans can no longer open it. Sales and plays already made stay on record." confirmLabel="Yes"
+        onConfirm={async () => { if (removing) await act(removing.run()); }} onClose={() => setRemoving(null)} />
+      <ConfirmDialog open={refunding != null} title="Refund this sale?" description="The fan gets their Stars back from the bot's balance. This cannot be undone." confirmLabel="Refund"
+        onConfirm={async () => { if (refunding != null) await act(sellApi.refund(refunding)); }} onClose={() => setRefunding(null)} />
+    </AppShell>
+  );
+}

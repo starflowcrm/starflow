@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/states";
 import { messagesApi, tipTemplatesApi, errorMessage, type TipLooks, type TipTemplate } from "@/lib/api";
+import { starsText } from "@/lib/utils";
 import { TipLookPreview, TipLookThumb, lookProblem, STYLE_NAMES } from "@/components/TipLookPreview";
 
 const QUICK = [50, 100, 250, 500, 1000];
@@ -179,7 +180,7 @@ export function TipRequestModal({ open, onOpenChange, conversationId, fanName, o
 
           <Button type="submit" size="lg" className="w-full" disabled={!valid || sending}>
             <HandCoins />
-            {sending ? "Sending..." : `${menu ? "Send the tip menu" : `Request ${valid ? stars : ""} Stars`}${pin ? " and pin" : ""}`}
+            {sending ? "Sending..." : `${menu ? "Send the tip menu" : `Request ${valid ? starsText(stars) : "Stars"}`}${pin ? " and pin" : ""}`}
           </Button>
         </form>
         )}

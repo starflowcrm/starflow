@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loading, Notice } from "@/components/ui/states";
 import { messagesApi, errorMessage } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, starsText } from "@/lib/utils";
 
 export interface Message {
   id: number;
@@ -121,7 +121,7 @@ function TipBubble({ tip, msg, onChanged }: { tip: NonNullable<ReturnType<typeof
       <div className="flex items-center gap-3 bg-indigo px-3.5 py-3 text-paper">
         <HandCoins className="h-6 w-6 shrink-0 text-olive" />
         <div className="min-w-0">
-          <div className="font-semibold">Tip request, {tip.stars} Stars</div>
+          <div className="font-semibold">Tip request, {starsText(tip.stars)}</div>
           <div className={cn("flex items-center gap-1 text-xs", tip.paid ? "font-semibold text-olive" : "text-paper/75")}>
             {msg.pinned ? <Pin className="h-3.5 w-3.5 shrink-0" /> : tip.paid ? <Star className="h-3.5 w-3.5 shrink-0 fill-current" /> : null}
             {tipStatus(tip, msg)}
@@ -154,7 +154,7 @@ export function PinnedTipBar({ msg, onChanged }: { msg: Message; onChanged?: (ms
       <div className="mx-auto flex max-w-3xl items-center gap-3">
         <Pin className="h-4 w-4 shrink-0 text-info" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">Pinned for the fan: tip request, {tip.stars} Stars</div>
+          <div className="truncate text-sm font-medium">Pinned for the fan: tip request, {starsText(tip.stars)}</div>
           <div className="truncate text-xs text-muted-foreground">{tip.note ? `${tip.note}. ` : ""}{tipStatus(tip, msg).replace(/^Pinned, t/, "T")}</div>
         </div>
         <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" disabled={busy} onClick={toggle}>
@@ -177,7 +177,7 @@ function LockedMediaBubble({ locked, msg }: { locked: NonNullable<ReturnType<typ
       <div className="px-3.5 py-2.5">
         <div className={cn("flex items-center gap-1.5 font-semibold", locked.unlocked && "text-success")}>
           <Star className="h-4 w-4 fill-current" />
-          {locked.unlocked ? `Unlocked for ${locked.stars} Stars` : `${locked.stars} Stars to unlock`}
+          {locked.unlocked ? `Unlocked for ${starsText(locked.stars)}` : `${starsText(locked.stars)} to unlock`}
         </div>
         {locked.caption && <div className="mt-1 whitespace-pre-wrap break-words">{locked.caption}</div>}
         <Meta msg={msg} />

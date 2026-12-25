@@ -9,7 +9,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/ui/states";
 import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, starsText } from "@/lib/utils";
 
 export interface Conversation {
   id: number;
@@ -123,7 +123,7 @@ function preview(conv: Conversation): string {
   const text = conv.last_message_text?.trim();
   if (!text) return conv.peer_username ? `@${conv.peer_username}` : "No messages yet";
   const tip = text.match(/^\[Tip (Request|Paid)\s*[–-]\s*(\d+)[^\]]*\]\s*/i);
-  if (tip) return `Tip request, ${tip[2]} Stars${tip[1].toLowerCase() === "paid" ? ", paid" : ""}`;
+  if (tip) return `Tip request, ${starsText(tip[2])}${tip[1].toLowerCase() === "paid" ? ", paid" : ""}`;
   const media = text.match(/^\[(Paid|Locked) Media[^\]]*\]\s*/i);
   if (!media) return text;
   const label = media[1].toLowerCase() === "paid" ? "Unlocked media" : "Locked media";

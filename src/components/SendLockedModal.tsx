@@ -8,7 +8,7 @@ import { Lock } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loading, Notice } from "@/components/ui/states";
 import { VaultThumb } from "@/components/VaultThumb";
-import { cn } from "@/lib/utils";
+import { cn, starsText } from "@/lib/utils";
 import { messagesApi, vaultApi, getAuthData, errorMessage } from "@/lib/api";
 
 interface VaultItem {
@@ -226,7 +226,7 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
           <Button type="submit" size="lg" className="w-full"
             disabled={(tab === "upload" ? !file : !selectedVaultItem) || sending}>
             <Lock />
-            {sending ? "Sending..." : `Send for ${starCount} Stars`}
+            {sending ? "Sending..." : `Send for ${starsText(starCount)}`}
           </Button>
         </form>
       </DialogContent>

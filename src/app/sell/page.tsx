@@ -250,6 +250,30 @@ function LinkRow({ link }: { link: string | null }) {
   );
 }
 
+/** Top spenders, for the agency's eyes. A shoutout is written by hand, with the fan's OK. */
+function TopFans() {
+  const [days, setDays] = useState(7);
+  const [top, setTop] = useState<{ conversation_id: number; fan_name: string | null; stars: number; sales: number }[] | null>(null);
+  useEffect(() => { setTop(null); sellApi.leaderboard(days).then((r) => setTop(r.top)).catch(() => setTop([])); }, [days]);
+  return (
+    <Card title="Top fans" hint="Who spent the most, from recorded sales. Only you see this. Starflow posts nothing: ask a fan before you name them in a shoutout."
+      action={<Select aria-label="Period" className="w-32" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option></Select>}>
+      {!top ? <Loading className="py-4" /> : top.length === 0 ? <p className="text-sm text-muted-foreground">No sales in this period.</p> : (
+        <ol className="divide-y">
+          {top.map((f, n) => (
+            <li key={f.conversation_id} className="flex items-center gap-3 py-2">
+              <span className="w-5 text-sm text-muted-foreground">{n + 1}</span>
+              <Link className="min-w-0 flex-1 truncate underline" href={`/inbox?c=${f.conversation_id}`}>{f.fan_name || "A fan"}</Link>
+              <span className="font-semibold text-success">{f.stars.toLocaleString()} Stars</span>
+              <span className="text-sm text-muted-foreground">{f.sales} sales</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
+  );
+}
+
 export default function SellPage() {
   const isAgency = getAuthData()?.role === "agency";
   const [data, setData] = useState<SellEverything | null>(null);
@@ -363,6 +387,7 @@ export default function SellPage() {
                 )}
               </Card>
             )}
+            {isAgency && <TopFans />}
             <p className="text-sm text-muted-foreground"><Link className="text-brand underline" href="/docs/menus-and-games">How menus and games work, and what is not built</Link></p>
           </>
         )}

@@ -660,4 +660,5 @@ export const sellApi = {
   send: (what: "menus" | "games", id: number, target: SellTarget) => post(`/sell/${what}/${id}/send`, target),
   todoDone: (id: number) => post(`/sell/todos/${id}/done`),
   refund: (saleId: number) => post(`/sell/sales/${saleId}/refund`),
+  leaderboard: (days = 7): Promise<{ top: { conversation_id: number; fan_name: string | null; stars: number; sales: number }[] }> => request(`/sell/leaderboard?days=${days}`),
 };

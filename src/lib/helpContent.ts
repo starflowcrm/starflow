@@ -445,7 +445,7 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "Not built, and why",
         body: [
           "Auction, tip goal with a shared unlock, and countdown offers: each needs Starflow to post or message on a timer when the time runs out, or to message everyone who took part. Starflow does not send on timers or to many chats. A tip goal also takes money for something that may never be reached.",
-          "Top fans shoutout: publishing what a fan spent needs that fan's agreement, so there is no automatic post.",
+          "Automatic top fans shoutout: publishing what a fan spent needs that fan's agreement, so Starflow posts nothing by itself. The Top fans list on the Menus and games page shows your biggest spenders over 7 or 30 days, for a shoutout you write yourself.",
           "Blurred cover pictures on menu lines and an animated wheel: the menu is text and buttons for now.",
           "Prizes in Stars or money: not allowed on Telegram and treated as gambling in most countries.",
         ],

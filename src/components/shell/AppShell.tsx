@@ -8,6 +8,7 @@ import {
   BarChart3,
   ChevronLeft,
   ListChecks,
+  Megaphone,
   Settings,
   CreditCard,
   HelpCircle,
@@ -51,10 +52,11 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const billing = item("/billing", "Billing", CreditCard);
   const analytics = item("/analytics", "Analytics", BarChart3);
   const welcome = item("/welcome", "Get started", ListChecks);
+  const channels = item("/channels", "Channels", Megaphone);
   return {
-    all: [inbox, accounts, vault, scripts, chatters, analytics, billing, settings, help],
+    all: [inbox, accounts, vault, scripts, channels, chatters, analytics, billing, settings, help],
     tabs: [inbox, accounts, vault, chatters],
-    more: [scripts, analytics, billing, settings, welcome, help],
+    more: [scripts, channels, analytics, billing, settings, welcome, help],
   };
 }
 

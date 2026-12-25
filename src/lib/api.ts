@@ -582,3 +582,56 @@ export const teamworkApi = {
     request("/inbox/fields", { method: "POST", body: JSON.stringify({ name, kind }) }),
   deleteField: (id: number) => request(`/inbox/fields/${id}`, { method: "DELETE" }),
 };
+
+// Channels and groups the agency manages, and where the Stars are
+export interface StarsOf { balance?: number | null; available?: number | null; earned?: number | null; withdrawal_enabled?: boolean; error?: string }
+export interface ManagedChat {
+  id: number; account_id: number; account_name: string | null; kind: "channel" | "group"; title: string; username: string | null;
+  role: string; members: number | null; checked_at: string | null;
+}
+export interface ChatCandidate { tg_id: number; kind: "channel" | "group"; title: string; role: string; members: number | null; added: boolean }
+export interface ChannelPost {
+  id: number; date: string; text: string; views: number | null; reactions: number; star_reactions: number; comments: number | null;
+  paid_stars: number | null; pinned: boolean; media: string | null;
+}
+export interface ChannelOverview extends ManagedChat {
+  stale: boolean; error?: string;
+  growth: { day: string; members: number }[];
+  recorded_sales: { count: number; stars: number };
+  overview: {
+    members: number | null; paid_media_allowed: boolean; paid_reactions: boolean; can_post: boolean; avg_views: number | null;
+    stars: StarsOf | null;
+    income: { paid_posts: number; paid_post_stars: number; subscriptions: number; subscription_stars: number; reactions: number; reaction_stars: number; counted: number } | null;
+    posts: ChannelPost[];
+  } | null;
+}
+export interface StarBalances {
+  accounts: ({ account_id: number; name: string } & StarsOf)[];
+  bots: { username: string; used_by: string[]; balance?: number; earned?: number; withdrawn?: number; refunded_or_spent?: number; payments?: number; error?: string }[];
+  channels: ({ id: number; title: string; kind: string } & StarsOf)[];
+  recorded: Record<string, { sales: number; stars: number }>;
+  read_at: string;
+}
+export interface SubscriptionLink { link: string; title: string | null; stars: number | null; joined: number; expired: number; revoked: boolean }
+export interface ChannelPerson { user_id: number; name: string; date?: string; since?: string; what?: string; text?: string; expired?: boolean; conversation_id: number | null }
+export interface NewChannelPost { text: string; vault_item_ids: number[]; stars: number | null; poll: { question: string; options: string[]; multiple: boolean } | null; pin: boolean }
+
+export const channelsApi = {
+  list: (): Promise<{ channels: ManagedChat[] }> => request("/channels"),
+  candidates: (accountId: number): Promise<{ chats: ChatCandidate[] }> => request(`/channels/candidates?account_id=${accountId}`),
+  add: (accountId: number, tgId: number): Promise<ManagedChat> => post("/channels", { account_id: accountId, tg_id: tgId }),
+  remove: (id: number) => request(`/channels/${id}`, { method: "DELETE" }),
+  balances: (fresh = false): Promise<StarBalances> => request(`/channels/balances${fresh ? "?fresh=1" : ""}`),
+  overview: (id: number): Promise<ChannelOverview> => request(`/channels/${id}`),
+  post: (id: number, body: NewChannelPost): Promise<{ post_id: number }> => post(`/channels/${id}/posts`, body),
+  editPost: (id: number, postId: number, text: string) => request(`/channels/${id}/posts/${postId}`, { method: "PATCH", body: JSON.stringify({ text }) }),
+  deletePost: (id: number, postId: number) => request(`/channels/${id}/posts/${postId}`, { method: "DELETE" }),
+  pinPost: (id: number, postId: number, pinned: boolean) => post(`/channels/${id}/posts/${postId}/pin`, { pinned }),
+  comments: (id: number, postId: number): Promise<{ comments: ChannelPerson[] }> => request(`/channels/${id}/posts/${postId}/comments`),
+  members: (id: number): Promise<{ events: ChannelPerson[] }> => request(`/channels/${id}/members`),
+  links: (id: number): Promise<{ links: SubscriptionLink[] }> => request(`/channels/${id}/subscription-links`),
+  createLink: (id: number, stars: number, title: string): Promise<SubscriptionLink> => post(`/channels/${id}/subscription-links`, { stars, title }),
+  revokeLink: (id: number, link: string) => post(`/channels/${id}/subscription-links/revoke`, { link }),
+  subscribers: (id: number, link: string): Promise<{ subscribers: ChannelPerson[] }> => post(`/channels/${id}/subscription-links/subscribers`, { link }),
+  syncSales: (id: number): Promise<{ added: number }> => post(`/channels/${id}/sync-sales`),
+};

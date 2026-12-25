@@ -292,4 +292,104 @@ export const HELP_PAGES: HelpPage[] = [
       { heading: "I am signed out again and again", body: ["Someone changed the password or pressed Log out everywhere. Sign in again; if you did not expect it, change your password in Settings."] },
     ],
   },
+  {
+    slug: "how-fans-pay",
+    title: "How fans can pay you on Telegram",
+    description: "Private chat, channel, group: what you can sell, where the Stars land, who can withdraw.",
+    sections: [
+      {
+        heading: "The one thing to know",
+        body: [
+          "Telegram keeps a separate Stars balance for each bot, each channel and each creator account. Where a fan pays decides which balance the Stars land in. They never move between balances on their own.",
+          "The Channels page in Starflow shows every balance in one list, with what each bot has earned and withdrawn.",
+        ],
+      },
+      {
+        heading: "In a private chat",
+        body: [
+          "Locked photos and videos, tip requests and invoices are sent by your bot through the creator's business connection. The fan pays Stars and Telegram delivers. The Stars land in the bot's balance.",
+          "Paid messages: a creator account can charge Stars for each message a stranger sends. That is a Telegram setting on the account itself (Privacy, Messages). Telegram keeps 15% and the rest lands in the creator account's own balance. Starflow shows that balance but does not change the setting.",
+          "Needs: a bot, the bot connected to the creator account (see Bot setup), and Telegram Business on the account.",
+        ],
+      },
+      {
+        heading: "In a channel",
+        body: [
+          "Paid posts: photos or videos posted blurred with a price, from 1 to 25,000 Stars. The fan taps, pays, and Telegram shows the media. Stars land in the channel's balance. This works whether the creator account posts it (Starflow's Paid post button) or a bot that is an admin posts it.",
+          "Paid subscriptions: an invite link that charges 1 to 10,000 Stars every 30 days. Telegram renews it and removes fans who stop paying. Stars land in the channel's balance. Only 30 days is offered, and the price of a link cannot be changed later.",
+          "Star reactions: fans can put Stars on any post as a paid reaction. Stars land in the channel's balance. The channel owner switches this on or off in the channel's Reactions settings.",
+          "An invoice or tip request sent into a channel by a bot is the exception: those Stars go to the bot's balance, not the channel's.",
+          "Needs: the creator account must own the channel or be an admin who may post. Telegram only shows a channel's income to its owner.",
+        ],
+      },
+      {
+        heading: "In a group",
+        body: [
+          "Groups have no Stars balance of their own for sales. Telegram's own paid posts and paid subscription links are for channels only.",
+          "In a group you sell through the bot: locked media, tip requests and invoices the bot posts there all pay into the bot's balance.",
+          "A group can charge Stars for each message people send (a group setting in Telegram). Starflow shows it when it is on and does not change it.",
+        ],
+      },
+      {
+        heading: "Who can withdraw, and when",
+        body: [
+          "Only the owner of the bot or channel can withdraw, inside Telegram (the balance screen of the bot or channel). Starflow never withdraws and cannot move Stars.",
+          "Telegram needs at least 1,000 Stars in a balance before it allows a withdrawal, and it holds new Stars for a while first. Starflow shows both numbers for a channel: the balance and how much of it is ready to withdraw.",
+          "Stars on the creator account's own balance can be spent on Telegram or turned into rewards there, under Telegram's own rules.",
+        ],
+      },
+      {
+        heading: "How Starflow records it",
+        body: [
+          "Every sale in Starflow says where it was paid (private chat, channel or group) and which balance got the Stars (bot, channel or account).",
+          "Bot sales are recorded the moment the fan pays. Channel income (paid posts, subscriptions, Star reactions) is recorded when you press Record new payments as sales on the channel's page, and only from the day you added the channel. Starflow takes no commission on those channel payments.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "channels",
+    title: "Channels and groups",
+    description: "Add a channel, see what it earns, post to it, and sell subscriptions.",
+    sections: [
+      {
+        heading: "Adding one",
+        body: ["Starflow only manages channels and groups you add yourself, and only ones the creator account owns or is an admin of. It reads their numbers and the 20 newest posts when you open the page. It never imports the message history."],
+        steps: [
+          "Open Channels (under More on phones) and press Add.",
+          "Pick the creator account. Starflow lists the channels and groups it owns or admins.",
+          "Press Add next to the one you want. Remove from Starflow takes it off again and changes nothing on Telegram.",
+        ],
+      },
+      {
+        heading: "What the page shows",
+        body: [
+          "Members, growth since the day you added it, average views per post, reactions, Star reactions, paid posts sold, subscription income and the channel's Stars balance.",
+          "Growth starts counting the day you add the channel: Starflow notes the member count once a day you open it. Income numbers come from the last 100 payments Telegram lists, and Telegram only shows them to the channel's owner.",
+        ],
+      },
+      {
+        heading: "Posting",
+        body: [
+          "Write a post, add photos or videos from the vault, make it a paid post with a price in Stars, or post a poll. You can pin, edit and delete posts from the list.",
+          "A post goes out once, right away, after you confirm. Starflow does not schedule posts and does not send anything to many chats at once.",
+          "Vault items can be used when they were uploaded through the same creator account that owns the channel. Telegram's own paid posts work in channels only.",
+        ],
+      },
+      {
+        heading: "Subscriptions and members",
+        body: [
+          "Create a paid subscription link, share it, see who subscribed through it, and switch a link off. Switching a link off stops new joins. People who already pay stay until their 30 days end.",
+          "Joined and left shows the last 48 hours, which is all Telegram keeps. When a person already has a private chat with the creator, Open chat takes you to it.",
+          "Comments on a post can be read from the post when the channel has a discussion group.",
+        ],
+      },
+      {
+        heading: "What Telegram does not allow",
+        body: [
+          "No subscription period other than 30 days. No price change on an existing link. No paid posts or subscription links in groups. No income numbers for admins who are not the owner. No full member history: only the last 48 hours of joins and leaves.",
+        ],
+      },
+    ],
+  },
 ];

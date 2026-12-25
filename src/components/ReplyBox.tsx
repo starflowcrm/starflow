@@ -31,6 +31,8 @@ export function ReplyBox({
   fanName = "",
   savedReplies = [],
   onManageReplies,
+  onPickReply,
+  inject,
   replyingTo,
   onCancelReply,
   onTyping,
@@ -45,6 +47,10 @@ export function ReplyBox({
   fanName?: string;
   savedReplies?: SavedReply[];
   onManageReplies?: () => void;
+  /** A script was picked. The page fills it in for this fan and hands the words back through inject. */
+  onPickReply?: (reply: SavedReply) => void;
+  /** Words to put in the message box, for the person to change and send. */
+  inject?: { text: string; n: number } | null;
   replyingTo?: string | null;
   onCancelReply?: () => void;
 }) {
@@ -84,7 +90,7 @@ export function ReplyBox({
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  // Typing "/" first opens the saved replies, filtered by what follows
+  // Typing "/" first opens the scripts, filtered by what follows
   const slash = text.startsWith("/") && !text.includes("\n") ? text.slice(1).toLowerCase() : null;
   const matches = useMemo(() => {
     if (slash === null && !repliesOpen) return [];
@@ -95,8 +101,15 @@ export function ReplyBox({
 
   useEffect(() => { setHighlight(0); }, [slash]);
 
+  useEffect(() => {
+    if (!inject) return;
+    setText(inject.text);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }, [inject]);
+
   const insertReply = (reply: SavedReply) => {
-    setText(fillVariables(reply.text, fanName));
+    setText(onPickReply ? "" : fillVariables(reply.text, fanName));
+    onPickReply?.(reply);
     setRepliesOpen(false);
     setTimeout(() => inputRef.current?.focus(), 0);
   };
@@ -155,17 +168,17 @@ export function ReplyBox({
     <div className="relative shrink-0 border-t bg-sidebar px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] group-data-[keyboard]/shell:pb-2 md:px-4 md:pb-3 md:pt-3">
       <div className="mx-auto max-w-3xl">
         {showReplies && (
-          <div className="absolute inset-x-0 bottom-full z-20 mx-auto max-h-[50dvh] max-w-3xl overflow-y-auto overscroll-contain rounded-t-xl border bg-popover p-2 text-popover-foreground shadow-float md:inset-x-4 md:mb-2 md:rounded-xl" role="listbox" aria-label="Saved replies">
+          <div className="absolute inset-x-0 bottom-full z-20 mx-auto max-h-[50dvh] max-w-3xl overflow-y-auto overscroll-contain rounded-t-xl border bg-popover p-2 text-popover-foreground shadow-float md:inset-x-4 md:mb-2 md:rounded-xl" role="listbox" aria-label="Scripts">
             <div className="flex items-center justify-between px-2 pb-1">
-              <span className="text-xs font-medium text-muted-foreground">Saved replies</span>
+              <span className="text-xs font-medium text-muted-foreground">Scripts</span>
               <span className="flex items-center gap-1">
                 {onManageReplies && <Button variant="ghost" size="sm" onClick={() => { setRepliesOpen(false); onManageReplies(); }}>Manage</Button>}
-                <Button variant="ghost" size="icon" aria-label="Close saved replies" onClick={() => { setRepliesOpen(false); if (slash !== null) setText(""); }}><X /></Button>
+                <Button variant="ghost" size="icon" aria-label="Close scripts" onClick={() => { setRepliesOpen(false); if (slash !== null) setText(""); }}><X /></Button>
               </span>
             </div>
             {matches.length === 0 ? (
               <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                {savedReplies.length === 0 ? "No saved replies yet." : "Nothing matches."}
+                {savedReplies.length === 0 ? "No scripts yet." : "Nothing matches."}
               </div>
             ) : matches.map((reply, i) => {
               const header = reply.folder !== lastFolder ? reply.folder : null;
@@ -180,7 +193,7 @@ export function ReplyBox({
                     onClick={() => insertReply(reply)}
                     className={cn("flex min-h-11 w-full items-baseline gap-2 rounded-lg px-2 py-2 text-left", i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-accent/60")}
                   >
-                    <span className="shrink-0 font-mono text-xs text-brand">/{reply.shortcut}</span>
+                    {reply.shortcut && <span className="shrink-0 font-mono text-xs text-brand">/{reply.shortcut}</span>}
                     <span className="line-clamp-2 text-sm">{reply.text}</span>
                   </button>
                 </div>
@@ -193,7 +206,7 @@ export function ReplyBox({
             {([
               [Lock, "Locked media", "Pick from the vault and set a price in Stars", onSendLocked],
               onRequestTip && [HandCoins, "Tip request", "Ask for a tip, with the look you choose", onRequestTip],
-              [Zap, "Scripts", "Your saved replies. Typing / opens them too.", () => setRepliesOpen(true)],
+              [Zap, "Scripts", "Messages, sequences and FAQ answers. Typing / opens them too.", () => setRepliesOpen(true)],
               onSendMedia && [Paperclip, "Photo, video or file", "Sent as a normal free message", () => fileRef.current?.click()],
             ].filter(Boolean) as [typeof Lock, string, string, () => void][]).map(([Icon, label, hint, action]) => (
               <button key={label} type="button" role="menuitem" onClick={() => { setQuickOpen(false); action(); }} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent/60">
@@ -267,7 +280,7 @@ export function ReplyBox({
               <Paperclip />
             </Button>
           )}
-          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Scripts" title="Saved replies (type /)" aria-expanded={showReplies}>
             <Zap />
           </Button>
           <Textarea
@@ -279,7 +292,7 @@ export function ReplyBox({
             onFocus={() => setQuickOpen(false)}
             onKeyDown={handleKeyDown}
             onPaste={(e) => { const pasted = e.clipboardData.files?.[0]; if (pasted && onSendMedia) { e.preventDefault(); pickFile(pasted); } }}
-            placeholder={file ? "Add a caption..." : "Type a message, or / for saved replies"}
+            placeholder={file ? "Add a caption..." : "Type a message, or / for scripts"}
             enterKeyHint="send"
             disabled={disabled || sending}
             className="min-h-11 flex-1 resize-none sm:placeholder:overflow-hidden sm:placeholder:text-ellipsis sm:placeholder:whitespace-nowrap"

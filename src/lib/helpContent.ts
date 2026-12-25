@@ -196,6 +196,72 @@ export const HELP_PAGES: HelpPage[] = [
     ],
   },
   {
+    slug: "scripts",
+    title: "Scripts",
+    description: "Premade messages, step by step sequences, A/B tests and answers to common questions.",
+    sections: [
+      {
+        heading: "What a script is",
+        body: [
+          "A script is a message you wrote ahead of time. Your old saved replies are now scripts and their / shortcuts still work. You find them all under Scripts in the menu (on a phone: More, then Scripts).",
+          "A script never sends itself. Picking one only fills the message box for the fan you have open. You read it, change it if you like, and press send. Starflow does not schedule messages and does not send to many fans at once.",
+        ],
+      },
+      {
+        heading: "Using a script in a chat",
+        body: ["Starflow fills in the fan's details before you see the message, so what is in the box is what the fan gets."],
+        steps: [
+          "Type / in the message box, or tap the lightning button, and search by shortcut, words or folder.",
+          "Tap the script. Its words land in the message box with the fan's name and the other details filled in.",
+          "Look above the box: Starflow warns you if this fan already got this script or already bought the item that goes with it.",
+          "Change what you like and press send.",
+        ],
+      },
+      {
+        heading: "Details and wordings",
+        body: [
+          "Write {fan_name}, {nickname}, {creator_name}, {greeting} or {last_purchase} where the detail should go. For a fan field you made, write {field:Birthday}. Add a fallback after a bar for when the detail is empty: {nickname|you}.",
+          "Write several wordings in one go with {Hey|Hi|Hello}. Starflow picks one each time, so your messages do not all read the same.",
+          "A script can go with locked media from the vault or a tip request, with a fixed amount in Stars or one you set when you send. Starflow shows a button above the box that opens locked media or the tip request for you.",
+        ],
+      },
+      {
+        heading: "Sequences and paths",
+        body: [
+          "A sequence is a list of steps for one fan, such as hello, tease, offer, thank you. Start it from the scripts list in a chat. Starflow remembers where each fan is and shows it above the message box: Step 2 of 4 and what comes next.",
+          "Tap Load next step to put the next message in the box. You send it yourself. You can pause, skip a step, restart or stop the sequence for that fan at any time.",
+          "A step can split into paths: paid, did not pay, said yes, said no, asked the price, went quiet. After that step Starflow asks which way the fan went. It knows whether the fan paid and suggests that path; the others you pick with one tap.",
+          "A step can carry a note for the chatter, such as wait for a reply first. The fan never sees notes.",
+        ],
+      },
+      {
+        heading: "A/B tests",
+        body: [
+          "Give a step two or more versions and Starflow takes turns between them. For each version it counts how often it was sent, how often the fan replied, how often the fan unlocked, and the Stars earned per send.",
+          "When one version is clearly better, open the script and tap Declare winner. The other versions are retired and the winner is used from then on. Test again puts a version back in.",
+        ],
+      },
+      {
+        heading: "FAQ answers",
+        body: [
+          "An FAQ answer is a script tied to a question, such as Do you do calls? When a fan's newest message asks it, Starflow shows your answer above the message box. Tap Use to put it in the box, or Not now. It is never sent for you.",
+          "Common questions (a tab in Scripts) looks through the last 90 days of your own chats, groups the questions fans ask most, and shows the answers your team gave most. Tap Save as FAQ answer to keep one. This is done by matching words on Starflow's own server. Fan messages are not sent to any outside service.",
+        ],
+      },
+      {
+        heading: "Creators, team and history",
+        body: [
+          "A script is for every creator in the agency or for one creator only. Chatters see the agency-wide scripts plus those of the creators they work on. Copy to a creator makes a copy for another creator.",
+          "Creator voice holds notes on how each creator writes: tone, emojis, things she never says. Chatters see them above the message box under Her voice.",
+          "The owner can always edit scripts. Under Who can edit the owner ticks the chatters who may also write and change them. Everyone else can use scripts and mark their own favorites.",
+          "Every save keeps the earlier version. Open a script, tap History and Restore to go back.",
+          "New agencies start with a small starter pack of messages, two sequences and five FAQ answers. Change or delete them freely.",
+          "Import takes pasted messages or a CSV file. Export downloads the whole library as a CSV file.",
+        ],
+      },
+    ],
+  },
+  {
     slug: "faq",
     title: "Frequently asked questions",
     description: "Short answers to the things people ask first.",

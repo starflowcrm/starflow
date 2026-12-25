@@ -20,7 +20,7 @@ import {
 import { MessageThread, PinnedTipBar, messageSummary, type Message } from "@/components/MessageThread";
 import { ReplyBox } from "@/components/ReplyBox";
 import { FanProfile, type PanelTab } from "@/components/FanProfile";
-import { SavedRepliesDialog } from "@/components/SavedRepliesDialog";
+import { ScriptBar, type FaqHint } from "@/components/ScriptBar";
 import { Input, Select } from "@/components/ui/input";
 import { fanName } from "@/components/ConversationList";
 import { SendLockedModal } from "@/components/SendLockedModal";
@@ -31,7 +31,10 @@ import {
   messagesApi,
   accountsApi,
   chattersApi,
-  savedRepliesApi,
+  scriptsApi,
+  type ScriptLibrary,
+  type ScriptRender,
+  type ScriptRun,
   errorMessage,
   inboxApi,
   type InboxCondition,
@@ -153,8 +156,14 @@ export default function InboxPage() {
   const [mention, setMention] = useState<{ conv: number; text: string } | null>(null);
   const typedAtRef = useRef(0);
   const meRef = useRef<{ role: string; id: number } | null>(null);
-  const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
-  const [repliesDialogOpen, setRepliesDialogOpen] = useState(false);
+  const [scriptLib, setScriptLib] = useState<ScriptLibrary | null>(null);
+  const [scriptRun, setScriptRun] = useState<ScriptRun | null>(null);
+  const [scriptLoaded, setScriptLoaded] = useState<(ScriptRender & { conv: number; run: number | null }) | null>(null);
+  const [faqHint, setFaqHint] = useState<FaqHint | null>(null);
+  const [faqDismissed, setFaqDismissed] = useState(0);
+  const [inject, setInject] = useState<{ text: string; n: number } | null>(null);
+  const scriptLoadedRef = useRef<typeof scriptLoaded>(null);
+  scriptLoadedRef.current = scriptLoaded;
   const [chatters, setChatters] = useState<ChatterOption[]>([]);
   const [notify, setNotify] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -263,7 +272,7 @@ export default function InboxPage() {
   }, []);
 
   const loadSavedReplies = useCallback(() => {
-    savedRepliesApi.list().then(setSavedReplies).catch(() => {});
+    scriptsApi.library().then(setScriptLib).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -607,6 +616,14 @@ export default function InboxPage() {
     if (selectedConvIdRef.current !== msg.conversation_id) return;
     setMessages((prev) => mergeMessages(prev, [msg]));
     trackPinned(msg);
+    // The message came from a script: note it for the numbers and move the fan's sequence on
+    const from = scriptLoadedRef.current;
+    if (from && from.conv === msg.conversation_id) {
+      setScriptLoaded(null);
+      scriptsApi.recordSend({ conversation_id: msg.conversation_id, script_id: from.script_id, step_id: from.step_id, variant_id: from.variant_id, run_id: from.run, message_id: msg.id })
+        .then((r) => { if (from.run) setScriptRun(r.run); })
+        .catch(() => {});
+    }
   };
 
   // A tip request was pinned or unpinned in the thread or in the bar above it
@@ -615,6 +632,49 @@ export default function InboxPage() {
     setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m)));
     trackPinned(msg);
   };
+
+  // Scripts offered in this chat: the agency-wide ones and this creator's own
+  const savedReplies = useMemo<SavedReply[]>(() => (scriptLib?.scripts ?? [])
+    .filter((s) => !s.archived && (s.account_id === null || s.account_id === selectedConv?.telegram_account_id))
+    .map((s) => ({
+      id: s.id, shortcut: s.shortcut, folder: s.folder || (s.kind === "sequence" ? "Sequences" : s.kind === "faq" ? "FAQ" : "Messages"),
+      text: s.kind === "sequence" ? `Sequence, ${s.steps.length} steps. Starts with: ${s.steps[0]?.variants[0]?.text ?? ""}` : s.kind === "faq" ? `${s.question} ${s.steps[0]?.variants[0]?.text ?? ""}` : s.steps[0]?.variants[0]?.text ?? "",
+    }))
+    .sort((a, b) => a.folder.localeCompare(b.folder)), [scriptLib, selectedConv?.telegram_account_id]);
+
+  // Fill a script in for this fan and put it in the message box. Sends nothing.
+  const loadScript = async (scriptId: number, stepId: number | null, runId: number | null) => {
+    if (!selectedConv) return;
+    try {
+      const r = await scriptsApi.render(selectedConv.id, scriptId, stepId);
+      setScriptLoaded({ ...r, conv: selectedConv.id, run: runId });
+      setInject({ text: r.text, n: Date.now() });
+    } catch { /* the script was removed meanwhile */ }
+  };
+
+  const pickScript = async (reply: SavedReply) => {
+    if (!selectedConv) return;
+    const script = scriptLib?.scripts.find((s) => s.id === reply.id);
+    if (script?.kind !== "sequence") { loadScript(reply.id, null, null); return; }
+    try {
+      const { run } = await scriptsApi.start(selectedConv.id, reply.id);
+      setScriptRun(run);
+      if (run?.next) loadScript(run.script_id, run.next.step_id, run.id);
+    } catch { /* nothing to start */ }
+  };
+
+  // The fan's place in a sequence and a suggested FAQ answer, kept fresh as messages arrive
+  const selectedId = selectedConv?.id;
+  const messageCount = messages.length;
+  useEffect(() => {
+    if (!selectedId) { setScriptRun(null); setFaqHint(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      scriptsApi.run(selectedId).then((r) => { if (live) setScriptRun(r.run); }).catch(() => {});
+      scriptsApi.faqMatch(selectedId).then((r) => { if (live) setFaqHint(r.match); }).catch(() => {});
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [selectedId, messageCount]);
 
   const handleSend = async (text: string) => {
     if (!selectedConv) return;
@@ -936,6 +996,19 @@ export default function InboxPage() {
                   </div>
                 )}
 
+                <ScriptBar
+                  run={scriptRun}
+                  loaded={scriptLoaded && scriptLoaded.conv === selectedConv.id ? scriptLoaded : null}
+                  faq={faqHint && faqHint.message_id !== faqDismissed ? faqHint : null}
+                  persona={scriptLib?.personas.find((p) => p.account_id === selectedConv.telegram_account_id) ?? null}
+                  onLoadNext={() => scriptRun?.next && loadScript(scriptRun.script_id, scriptRun.next.step_id, scriptRun.id)}
+                  onAction={(action, branch) => scriptRun && scriptsApi.runAction(scriptRun.id, action, branch).then((r) => setScriptRun(r.run)).catch(() => {})}
+                  onUseFaq={() => { if (faqHint) { loadScript(faqHint.script_id, faqHint.step_id, null); setFaqDismissed(faqHint.message_id); } }}
+                  onDismissFaq={() => faqHint && setFaqDismissed(faqHint.message_id)}
+                  onLocked={() => setLockedModalOpen(true)}
+                  onTip={() => setTipModalOpen(true)}
+                />
+
                 <ReplyBox
                   key={`reply-${selectedConv.id}`}
                   onTyping={tellTyping}
@@ -945,7 +1018,9 @@ export default function InboxPage() {
                   onRequestTip={() => setTipModalOpen(true)}
                   fanName={selectedConv.nickname || selectedConv.peer_name}
                   savedReplies={savedReplies}
-                  onManageReplies={canManage ? () => setRepliesDialogOpen(true) : undefined}
+                  onManageReplies={() => router.push("/scripts")}
+                  onPickReply={pickScript}
+                  inject={inject}
                   replyingTo={replyTo ? messageSummary(replyTo) : null}
                   onCancelReply={() => setReplyTo(null)}
                 />
@@ -963,12 +1038,6 @@ export default function InboxPage() {
                   onHanded={loadConversations}
                 />
 
-                <SavedRepliesDialog
-                  open={repliesDialogOpen}
-                  onOpenChange={setRepliesDialogOpen}
-                  replies={savedReplies}
-                  onChanged={loadSavedReplies}
-                />
 
                 <SendLockedModal
                   key={lockedModalOpen ? "open" : "closed"}

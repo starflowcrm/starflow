@@ -19,6 +19,7 @@ import {
   Smartphone,
   Sun,
   Users,
+  Zap,
 } from "lucide-react";
 import { Logo, LogoMark } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -42,7 +43,8 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const help = item("/docs", "Help", HelpCircle);
   const settings = item("/settings", "Settings", Settings);
   const vault = item("/vault", "Vault", Images, inVault);
-  if (role !== "agency") return { all: [inbox, vault, help, settings], tabs: [inbox, vault, help], more: [settings] };
+  const scripts = item("/scripts", "Scripts", Zap);
+  if (role !== "agency") return { all: [inbox, vault, scripts, help, settings], tabs: [inbox, vault, scripts], more: [help, settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
   const chatters = item("/chatters", "Chatters", Users);
@@ -50,9 +52,9 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const analytics = item("/analytics", "Analytics", BarChart3);
   const welcome = item("/welcome", "Get started", ListChecks);
   return {
-    all: [inbox, accounts, vault, chatters, analytics, billing, settings, help],
+    all: [inbox, accounts, vault, scripts, chatters, analytics, billing, settings, help],
     tabs: [inbox, accounts, vault, chatters],
-    more: [analytics, billing, settings, welcome, help],
+    more: [scripts, analytics, billing, settings, welcome, help],
   };
 }
 

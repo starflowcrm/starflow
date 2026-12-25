@@ -315,6 +315,64 @@ export const savedRepliesApi = {
   delete: (id: number) => request(`/saved-replies/${id}`, { method: "DELETE" }),
 };
 
+// Scripts: premade messages, sequences with paths, A/B versions and FAQ answers
+export interface ScriptAttach { type: "locked" | "tip"; ask: boolean; stars: number | null; vault_item_id?: number; name?: string; template?: string | null }
+export interface ScriptVariant { id?: number; label?: string; text: string; attach?: ScriptAttach | null; status?: "active" | "winner" | "retired" }
+export interface ScriptStep { id?: number; key?: string; parent?: string | null; parent_id?: number | null; branch: string; title: string; note: string; variants: ScriptVariant[] }
+export interface Script {
+  id: number; kind: "message" | "sequence" | "faq"; name: string; shortcut: string; folder: string; tags: string[];
+  account_id: number | null; question: string; keywords: string; archived: boolean; version: number; starter: boolean;
+  updated_by: string | null; updated_at: string | null; favorite: boolean; last_used_at: string | null; steps: ScriptStep[];
+}
+export interface ScriptPersona { account_id: number; tone: string; emojis: string; never_say: string; notes: string }
+export interface ScriptLibrary {
+  can_edit: boolean; scripts: Script[]; accounts: { id: number; name: string }[]; personas: ScriptPersona[];
+  branches: Record<string, string>; variables: { key: string; label: string }[]; team?: { id: number; name: string; can_edit: boolean }[];
+}
+export interface ScriptRender {
+  script_id: number; step_id: number; variant_id: number; label: string; branch: string; title: string; note: string;
+  text: string; attach: ScriptAttach | null; warnings: { kind: string; text: string }[];
+}
+export interface ScriptRun {
+  id: number; script_id: number; script_name: string; status: "active" | "paused"; step: number | null; of: number | null;
+  next: { step_id: number; title: string; note: string; branch: string; preview: string; attach: ScriptAttach | null } | null;
+  choose: { options: { branch: string; label: string; step_id: number; title: string }[]; payment: string | null; suggested: string | null } | null;
+}
+export interface ScriptNumbers { sends: number; replies: number; reply_rate: number | null; median_reply_seconds: number | null; paid: number; unlock_rate: number | null; stars: number; stars_per_send: number | null }
+export interface FaqGroup { question: string; asked: number; fans: number; other_wordings: string[]; answers: { text: string; times: number; message_id: number }[]; have_faq: number | null }
+export type ScriptBody = Pick<Script, "kind" | "name" | "shortcut" | "folder" | "tags" | "account_id" | "question" | "keywords"> & { steps: ScriptStep[] };
+
+const post = (path: string, body: unknown = {}) => request(path, { method: "POST", body: JSON.stringify(body) });
+export const scriptsApi = {
+  library: (): Promise<ScriptLibrary> => request("/scripts/library"),
+  create: (body: ScriptBody): Promise<Script> => post("/scripts", body),
+  update: (id: number, body: ScriptBody): Promise<Script> => request(`/scripts/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  remove: (id: number) => request(`/scripts/${id}`, { method: "DELETE" }),
+  duplicate: (id: number, accountId?: number | null): Promise<Script> =>
+    post(`/scripts/${id}/duplicate`, accountId === undefined ? { same_scope: true } : { same_scope: false, account_id: accountId }),
+  archive: (id: number, on: boolean) => post(`/scripts/${id}/archive`, { on }),
+  favorite: (id: number, on: boolean) => post(`/scripts/${id}/favorite`, { on }),
+  reorder: (ids: number[]) => post("/scripts/reorder", { ids }),
+  versions: (id: number): Promise<{ current: number; versions: { version: number; saved_by: string | null; created_at: string | null; name: string; steps: number; preview: string }[] }> => request(`/scripts/${id}/versions`),
+  restore: (id: number, version: number): Promise<Script> => post(`/scripts/${id}/versions/${version}/restore`),
+  render: (conversationId: number, scriptId: number, stepId?: number | null): Promise<ScriptRender> =>
+    post("/scripts/render", { conversation_id: conversationId, script_id: scriptId, step_id: stepId ?? null, hour: new Date().getHours() }),
+  run: (conversationId: number): Promise<{ run: ScriptRun | null }> => request(`/scripts/runs?conversation_id=${conversationId}`),
+  start: (conversationId: number, scriptId: number): Promise<{ run: ScriptRun | null }> => post("/scripts/runs", { conversation_id: conversationId, script_id: scriptId }),
+  runAction: (runId: number, action: string, branch?: string): Promise<{ run: ScriptRun | null; status: string }> => post(`/scripts/runs/${runId}/action`, { action, branch }),
+  recordSend: (body: { conversation_id: number; script_id: number; step_id: number; variant_id: number; run_id?: number | null; message_id?: number | null }): Promise<{ id: number; run: ScriptRun | null }> => post("/scripts/sends", body),
+  stats: (id: number): Promise<{ total: ScriptNumbers; steps: Record<string, ScriptNumbers>; variants: Record<string, ScriptNumbers>; people: ({ name: string } & ScriptNumbers)[] }> => request(`/scripts/${id}/stats`),
+  variantStatus: (variantId: number, status: "winner" | "retired" | "active"): Promise<Script> => post(`/scripts/variants/${variantId}/status`, { status }),
+  faqMatch: (conversationId: number): Promise<{ match: { script_id: number; step_id: number; variant_id: number; question: string; text: string; message_id: number } | null }> =>
+    request(`/scripts/faq/match?conversation_id=${conversationId}&hour=${new Date().getHours()}`),
+  faqFromMessage: (messageId: number, question: string): Promise<Script> => post("/scripts/faq/from-message", { message_id: messageId, question }),
+  faqFinder: (days = 90): Promise<{ looked_at: number; groups: FaqGroup[] }> => request(`/scripts/faq/finder?days=${days}`),
+  savePersona: (accountId: number, body: Omit<ScriptPersona, "account_id">): Promise<ScriptPersona> => request(`/scripts/personas/${accountId}`, { method: "PUT", body: JSON.stringify(body) }),
+  setPermission: (chatterId: number, on: boolean) => request(`/scripts/permissions/${chatterId}`, { method: "PUT", body: JSON.stringify({ on }) }),
+  exportCsv: (): Promise<{ filename: string; csv: string; scripts: number }> => request("/scripts/export"),
+  importText: (text: string, accountId: number | null): Promise<{ imported: number; skipped: { row: number; why: string }[] }> => post("/scripts/import", { text, account_id: accountId }),
+};
+
 // Vault
 export const vaultApi = {
   list: (accountId?: number) =>

@@ -838,6 +838,7 @@ export default function InboxPage() {
                     enterKeyHint="search"
                     aria-label="Search fans and messages"
                     placeholder="Search fans and messages"
+                    title="Search fans and messages (Ctrl or Cmd + K)"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onFocus={() => setSearchMode(true)}

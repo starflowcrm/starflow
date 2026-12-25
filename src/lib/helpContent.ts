@@ -166,6 +166,7 @@ export const HELP_PAGES: HelpPage[] = [
           "Online and typing: a green dot means Telegram says the fan is online right now, and the chat header shows when the fan is typing. Starflow only shows what Telegram already tells your account, and fans who hide their status never show as online. Starflow never shows the fan that you are typing.",
           "Fan details: the fan panel has your agency's own fields, starting with Birthday. The owner can add more, and filters can use them.",
           "On a phone: swipe a chat left to archive it and right to mark it unread. The plus button next to the message box has locked media, tip request, scripts and files.",
+          "On a computer: Alt + Up or Down opens the chat above or below, Ctrl + K (Cmd + K on a Mac) jumps to search, and Esc in the search box clears it.",
         ],
       },
     ],

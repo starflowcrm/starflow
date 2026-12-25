@@ -187,12 +187,12 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className={cn("flex min-w-0 flex-1 flex-col", !immersive && "max-md:pb-tabbar", fill && "min-h-0")}>
+      <div className={cn("flex min-w-0 flex-1 flex-col", "max-md:pb-tabbar", immersive && "max-sm:pb-0", fill && "min-h-0")}>
         <header
           className={cn(
             "z-30 border-b bg-sidebar pt-safe md:hidden",
             fill ? "shrink-0" : "sticky top-0",
-            immersive && "hidden"
+            immersive && "max-sm:hidden"
           )}
         >
           <div className="flex h-14 items-center gap-1 px-2">
@@ -214,7 +214,7 @@ export function AppShell({
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 md:px-8 md:py-8">
             <InstallHint />
             {back && (
-              <Link href={back.href} className="mb-3 hidden items-center gap-1 text-muted-foreground hover:text-foreground md:inline-flex">
+              <Link href={back.href} className="mb-3 hidden items-center gap-1 text-muted-foreground hover:text-foreground md:inline-flex touch:min-h-10">
                 <ChevronLeft className="h-4 w-4" />
                 {back.label}
               </Link>
@@ -231,8 +231,8 @@ export function AppShell({
         )}
       </div>
 
-      {!immersive && (
-        <TabBar items={nav.tabs} label="Main">
+      {(
+        <TabBar items={nav.tabs} label="Main" className={immersive ? "max-sm:hidden" : undefined}>
           <button type="button" onClick={() => setMoreOpen(true)} aria-haspopup="dialog" className={tabClass(nav.more.some((i) => i.active))}>
             <MoreHorizontal className="h-[22px] w-[22px]" />
             More

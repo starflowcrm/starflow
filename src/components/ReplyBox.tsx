@@ -225,7 +225,7 @@ export function ReplyBox({
             accept="image/*,video/*,audio/*,application/pdf,.zip,.txt,.doc,.docx"
             onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }}
           />
-          <Button variant="ghost" className="h-11 px-2.5 text-brand md:px-3" onClick={onSendLocked} aria-label="Send locked media">
+          <Button variant="ghost" className="h-11 min-w-11 px-2.5 text-brand md:px-3" onClick={onSendLocked} aria-label="Send locked media">
             <Lock />
             <span className="max-lg:hidden">Send locked</span>
           </Button>
@@ -234,7 +234,7 @@ export function ReplyBox({
               <Paperclip />
             </Button>
           )}
-          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-[380px]:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-[380px]:hidden sm:max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
             <Zap />
           </Button>
           <Textarea
@@ -248,14 +248,14 @@ export function ReplyBox({
             placeholder={file ? "Add a caption..." : "Type a message, or / for saved replies"}
             enterKeyHint="send"
             disabled={disabled || sending}
-            className="min-h-11 flex-1 resize-none"
+            className="min-h-11 flex-1 resize-none sm:placeholder:overflow-hidden sm:placeholder:text-ellipsis sm:placeholder:whitespace-nowrap"
           />
           <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => { setEmojiOpen((o) => !o); setRepliesOpen(false); }} aria-label="Emoji" aria-expanded={emojiOpen}>
             <Smile />
           </Button>
-          <Button onClick={send} disabled={(!text.trim() && !file) || sending || disabled} aria-label={sending ? "Sending" : "Send"} className="h-11 max-md:w-11 max-md:px-0">
+          <Button onClick={send} disabled={(!text.trim() && !file) || sending || disabled} aria-label={sending ? "Sending" : "Send"} className="h-11 max-lg:w-11 max-lg:px-0">
             {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
-            <span className="max-md:hidden">Send</span>
+            <span className="max-lg:hidden">Send</span>
           </Button>
         </div>
       </div>

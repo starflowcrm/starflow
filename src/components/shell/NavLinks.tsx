@@ -36,11 +36,11 @@ export function SideNav({ items, label }: { items: NavItem[]; label: string }) {
 }
 
 /** Phone tab bar. */
-export function TabBar({ items, label, children }: { items: NavItem[]; label: string; children?: React.ReactNode }) {
+export function TabBar({ items, label, className, children }: { items: NavItem[]; label: string; className?: string; children?: React.ReactNode }) {
   return (
     <nav
       aria-label={label}
-      className="fixed inset-x-0 bottom-0 z-40 flex h-tabbar border-t bg-sidebar px-1 pb-safe md:hidden"
+      className={cn("fixed inset-x-0 bottom-0 z-40 flex h-tabbar border-t bg-sidebar px-1 pb-safe md:hidden", className)}
     >
       {items.map(({ href, label, icon: Icon, active }) => (
         <Link key={href} href={href} aria-current={active ? "page" : undefined} className={tabClass(active)}>

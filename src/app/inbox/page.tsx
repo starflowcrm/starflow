@@ -551,9 +551,9 @@ export default function InboxPage() {
         <div className="flex min-h-0 flex-1">
           <section
             aria-label="Conversations"
-            className={cn("flex w-full flex-col bg-card md:w-80 md:shrink-0 md:border-r lg:w-[22rem]", selectedConv && "max-md:hidden")}
+            className={cn("flex w-full flex-col bg-card sm:w-1/2 sm:shrink-0 sm:border-r md:w-[calc(50vw-68px)] lg:w-[22rem]", selectedConv && "max-sm:hidden")}
           >
-            <div className={cn("shrink-0 border-b", searchMode && "max-md:hidden")}>
+            <div className={cn("shrink-0 border-b", searchMode && "max-sm:hidden")}>
               <AccountSwitcher
                 accounts={accounts}
                 selectedAccountId={selectedAccountId}
@@ -567,7 +567,7 @@ export default function InboxPage() {
                 {listError}
               </Notice>
             )}
-            <div className={cn("shrink-0 space-y-2 border-b px-3 py-2", searchMode && "max-md:pt-[calc(0.5rem+env(safe-area-inset-top,0px))]")}>
+            <div className={cn("shrink-0 space-y-2 border-b px-3 py-2", searchMode && "max-sm:pt-[calc(0.5rem+env(safe-area-inset-top,0px))]")}>
               <div className="flex items-center gap-1">
                 <div className="relative min-w-0 flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -585,9 +585,9 @@ export default function InboxPage() {
                   />
                 </div>
                 {searchMode && (
-                  <Button variant="ghost" className="px-2 md:hidden" onClick={() => { setQuery(""); setSearchMode(false); }}>Cancel</Button>
+                  <Button variant="ghost" className="px-2 sm:hidden" onClick={() => { setQuery(""); setSearchMode(false); }}>Cancel</Button>
                 )}
-                <span className={cn("contents", searchMode && "max-md:hidden")}>
+                <span className={cn("contents", searchMode && "max-sm:hidden")}>
                 {query ? (
                   <Button variant="ghost" size="icon" onClick={() => setQuery("")} aria-label="Clear search"><X /></Button>
                 ) : (
@@ -609,14 +609,14 @@ export default function InboxPage() {
                   type="button"
                   onClick={() => setFiltersOpen(true)}
                   aria-haspopup="dialog"
-                  className="flex h-11 w-full items-center justify-between rounded-lg border px-3 text-sm md:hidden"
+                  className="flex h-11 w-full items-center justify-between rounded-lg border px-3 text-sm sm:hidden"
                 >
                   <span><span className="text-muted-foreground">Showing: </span><span className="font-medium">{filters.find((f) => f.key === filter)?.label}</span></span>
                   <ChevronDown className="h-4 w-4 text-muted-foreground" />
                 </button>
               )}
               {!results && !searching && (
-                <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain max-md:hidden" role="group" aria-label="Filter conversations">
+                <div className="flex flex-wrap gap-1.5 max-sm:hidden" role="group" aria-label="Filter conversations">
                   {filters.map((f) => (
                     <button
                       key={f.key}
@@ -624,7 +624,7 @@ export default function InboxPage() {
                       aria-pressed={filter === f.key}
                       onClick={() => setFilter(f.key)}
                       className={cn(
-                        "h-9 shrink-0 rounded-full border px-3 text-sm transition-colors",
+                        "h-9 shrink-0 rounded-full border px-3 text-sm transition-colors touch:h-10",
                         filter === f.key ? "border-info bg-info/15 font-medium text-info" : "text-muted-foreground hover:bg-accent/60"
                       )}
                     >
@@ -699,12 +699,12 @@ export default function InboxPage() {
             )}
           </section>
 
-          <section aria-label="Chat" className={cn("flex min-w-0 flex-1 flex-col", !selectedConv && "max-md:hidden")}>
+          <section aria-label="Chat" className={cn("flex min-w-0 flex-1 flex-col", !selectedConv && "max-sm:hidden")}>
             {selectedConv ? (
               <>
                 <header className="shrink-0 border-b bg-sidebar pt-safe">
                   <div className="flex h-16 items-center gap-3 px-2 md:px-6">
-                    <Button variant="ghost" size="icon" className="-mr-2 md:hidden" onClick={closeConversation} aria-label="Back to conversations">
+                    <Button variant="ghost" size="icon" className="-mr-2 sm:hidden" onClick={closeConversation} aria-label="Back to conversations">
                       <ChevronLeft className="!h-5 !w-5" />
                     </Button>
                     <Avatar name={selectedConv.peer_name} />

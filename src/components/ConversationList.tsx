@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Settings } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BellOff, Ban, Check, MoreHorizontal, Pin, Settings } from "lucide-react";
+import type { InboxCategory } from "@/lib/api";
+import { CHIP_COLORS, LookIcon } from "@/components/InboxViews";
 import { Avatar } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/ui/states";
@@ -22,6 +25,65 @@ export interface Conversation {
   nickname?: string | null;
   tags?: string[];
   read_outbox_max_id?: number | null;
+  // Inbox extras (present on rows from the inbox list)
+  category_id?: number | null;
+  last_fan_message_at?: string | null;
+  last_out_message_at?: string | null;
+  first_seen_at?: string | null;
+  muted?: boolean;
+  archived?: boolean;
+  do_not_message?: boolean;
+  spent_stars?: number;
+  spent_usd?: number;
+  purchases?: number;
+  last_purchase_at?: string | null;
+  unpaid_offers?: number;
+  pinned?: "me" | "team" | null;
+}
+
+/** "5m", "3h", "2d": how long ago, short. */
+export function ago(dateStr: string | null | undefined, now = Date.now()): string {
+  if (!dateStr) return "";
+  const mins = Math.max(0, Math.floor((now - new Date(dateStr).getTime()) / 60000));
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  if (mins < 1440) return `${Math.floor(mins / 60)}h`;
+  if (mins < 43200) return `${Math.floor(mins / 1440)}d`;
+  return new Date(dateStr).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+const DAY = 86400000;
+
+/** The small facts under a row: category, spend, offer, waiting, bot window, tags. */
+function RowFacts({ conv, category, now, chatterName }: { conv: Conversation; category?: InboxCategory; now: number; chatterName?: string }) {
+  const fan = conv.last_fan_message_at ? new Date(conv.last_fan_message_at).getTime() : null;
+  const out = conv.last_out_message_at ? new Date(conv.last_out_message_at).getTime() : null;
+  const waiting = fan !== null && (out === null || fan > out) && now - fan < 3 * DAY && conv.status !== "closed";
+  const windowLeft = fan !== null ? fan + DAY - now : 0;
+  const tags = conv.tags ?? [];
+  const chip = "inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-xs";
+  const facts = [
+    conv.do_not_message && <span key="dnm" title="Starflow refuses to send anything to this fan until the flag is turned off" className={cn(chip, CHIP_COLORS.red)}><Ban className="h-3 w-3" />Do not message</span>,
+    category && <span key="cat" title="Category" className={cn(chip, CHIP_COLORS[category.color])}><LookIcon icon={category.icon} className="h-3 w-3" />{category.name}</span>,
+    !!conv.spent_stars && (
+      <span key="spend" title={`Total paid through Starflow: ${conv.spent_stars} Stars in ${conv.purchases} purchase${conv.purchases === 1 ? "" : "s"}, about $${(conv.spent_usd ?? 0).toFixed(2)}${conv.last_purchase_at ? `. Last purchase ${ago(conv.last_purchase_at, now)} ago` : ""}`} className={cn(chip, CHIP_COLORS.olive, "tabular-nums")}>
+        ★ {conv.spent_stars.toLocaleString()} · ${Math.round(conv.spent_usd ?? 0).toLocaleString()}
+        {conv.last_purchase_at && <span className="opacity-70">· {ago(conv.last_purchase_at, now)}</span>}
+      </span>
+    ),
+    !!conv.unpaid_offers && <span key="offer" title="Locked media or a tip request from the last 7 days that the fan has not paid yet" className={cn(chip, CHIP_COLORS.orange)}>Offer unpaid</span>,
+    waiting && <span key="wait" title="The fan wrote last and nobody has answered yet" className={cn(chip, CHIP_COLORS.gray, "tabular-nums")}>Waiting {ago(conv.last_fan_message_at, now)}</span>,
+    windowLeft > 0 && windowLeft < DAY / 4 && (
+      <span key="window" title="The bot may write to this fan for 24 hours after their last message" className={cn(chip, CHIP_COLORS.blue, "tabular-nums")}>
+        Bot window {windowLeft < 3600000 ? `${Math.max(1, Math.floor(windowLeft / 60000))}m` : `${Math.floor(windowLeft / 3600000)}h`} left
+      </span>
+    ),
+    ...tags.slice(0, 2).map((t) => <span key={`t-${t}`} className={cn(chip, "max-w-24 truncate border-transparent bg-info/15 text-info")}>{t}</span>),
+    tags.length > 2 && <span key="more" className="text-xs text-muted-foreground">+{tags.length - 2}</span>,
+    chatterName && <span key="who" title={`Assigned to ${chatterName}`} className={cn(chip, "border-transparent bg-secondary text-secondary-foreground")}>{chatterName.split(" ")[0]}</span>,
+  ].filter(Boolean);
+  if (facts.length === 0) return null;
+  return <span className="mt-1 flex flex-wrap items-center gap-1">{facts}</span>;
 }
 
 /** The team's nickname for a fan when there is one, else the Telegram name. */
@@ -163,7 +225,20 @@ export function ConversationList({
   emptyTitle = "No conversations yet",
   emptyText = "Chats show up here as soon as a fan writes to this account.",
   myChatterId = null,
+  categories = [],
+  chatterNames,
+  picked,
+  onPick,
+  onMore,
+  footer,
 }: {
+  categories?: InboxCategory[];
+  chatterNames?: Map<number, string>;
+  /** When set, rows are being picked for a bulk change instead of opened. */
+  picked?: Set<number> | null;
+  onPick?: (conv: Conversation) => void;
+  onMore?: (conv: Conversation) => void;
+  footer?: React.ReactNode;
   conversations: Conversation[];
   selectedId: number | null;
   onSelect: (conv: Conversation) => void;
@@ -171,6 +246,13 @@ export function ConversationList({
   emptyText?: string;
   myChatterId?: number | null;
 }) {
+  // Timers ("Waiting 12m") move on once a minute
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
   if (conversations.length === 0) {
     return (
       <EmptyState title={emptyTitle} className="py-10">
@@ -187,22 +269,34 @@ export function ConversationList({
           const unread = conv.unread_count > 0;
 
           return (
-            <li key={conv.id}>
+            <li key={conv.id} className="flex items-stretch">
               <button
                 type="button"
-                onClick={() => onSelect(conv)}
+                onClick={() => (picked ? onPick?.(conv) : onSelect(conv))}
                 aria-current={selected ? "true" : undefined}
+                aria-pressed={picked ? picked.has(conv.id) : undefined}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
-                  selected ? "bg-accent text-accent-foreground" : "hover:bg-accent/60"
+                  "flex min-w-0 flex-1 items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
+                  selected ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
+                  conv.muted && !unread && "opacity-60"
                 )}
               >
-                <Avatar name={conv.peer_name} className="h-11 w-11" />
+                {picked ? (
+                  <span className={cn("mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2", picked.has(conv.id) ? "border-info bg-info/15 text-info" : "border-border")}>
+                    {picked.has(conv.id) && <Check className="h-4 w-4" />}
+                  </span>
+                ) : (
+                  <Avatar name={conv.peer_name} className="h-11 w-11" />
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
-                    <span className={cn("truncate", unread ? "font-semibold" : "font-medium")}>{fanName(conv)}</span>
-                    <span className={cn("shrink-0 text-xs tabular-nums", unread ? "text-brand" : "text-muted-foreground")}>
-                      {formatTime(conv.last_message_at)}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {conv.pinned && <Pin aria-label={conv.pinned === "team" ? "Pinned for the team" : "Pinned by you"} className={cn("h-3.5 w-3.5 shrink-0", conv.pinned === "team" ? "text-brand" : "text-info")} />}
+                      <span className={cn("truncate", unread ? "font-semibold" : "font-medium")}>{fanName(conv)}</span>
+                      {conv.muted && <BellOff aria-label="Muted" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                    </span>
+                    <span title="When the fan last wrote" className={cn("shrink-0 text-xs tabular-nums", unread ? "text-brand" : "text-muted-foreground")}>
+                      {conv.last_fan_message_at ? ago(conv.last_fan_message_at, now) : formatTime(conv.last_message_at)}
                     </span>
                   </span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
@@ -211,12 +305,24 @@ export function ConversationList({
                     {myChatterId !== null && conv.assigned_chatter_id === myChatterId && <span className="shrink-0 text-xs text-info">Mine</span>}
                     <UnreadBadge count={conv.unread_count} />
                   </span>
+                  <RowFacts
+                    conv={conv}
+                    now={now}
+                    category={categories.find((c) => c.id === conv.category_id)}
+                    chatterName={conv.assigned_chatter_id ? chatterNames?.get(conv.assigned_chatter_id) : undefined}
+                  />
                 </span>
               </button>
+              {onMore && !picked && (
+                <button type="button" onClick={() => onMore(conv)} aria-label={`Organize ${fanName(conv)}`} title="Pin, category, tags, mute, archive" className="flex w-9 shrink-0 items-start justify-center rounded-lg pt-3.5 text-muted-foreground hover:bg-accent/60">
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
+      {footer}
     </ScrollArea>
   );
 }

@@ -391,3 +391,57 @@ export const recoveryApi = {
 
 export const onboardingApi = { get: () => request("/onboarding") };
 export const ledgerApi = { get: (limit = 20, offset = 0) => request(`/billing/ledger${qs({ limit, offset })}`) };
+
+// Inbox list: categories, filters, pins. Organizing only, nothing here sends a message.
+export interface InboxCondition { field: string; op: string; value: unknown }
+export interface InboxCategory { id: number; name: string; color: string; icon: string }
+export interface InboxFilter extends InboxCategory {
+  shared: boolean;
+  match: "all" | "any";
+  conditions: InboxCondition[];
+  sort: string | null;
+  smart: boolean;
+  mine: boolean;
+  can_edit: boolean;
+}
+export interface InboxSetup {
+  categories: InboxCategory[];
+  filters: InboxFilter[];
+  counts: { all: number; unread: number; categories: Record<string, number>; filters: Record<string, number> };
+  colors: string[];
+  icons: string[];
+}
+export interface InboxFilterInput {
+  name: string; color: string; icon: string; shared: boolean; match: string; conditions: InboxCondition[]; sort: string | null;
+}
+export interface OrganizeInput {
+  category_id?: number; clear_category?: boolean; add_tags?: string[]; remove_tags?: string[];
+  muted?: boolean; archived?: boolean; do_not_message?: boolean; unread?: boolean;
+}
+
+export const inboxApi = {
+  setup: (accountId: number | null): Promise<InboxSetup> =>
+    request(`/inbox/setup${accountId ? `?account_id=${accountId}` : ""}`),
+  chats: (params: Record<string, string | number | boolean | null | undefined>) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== null && value !== undefined && value !== "") query.set(key, String(value));
+    }
+    return request(`/inbox/chats?${query}`);
+  },
+  organize: (ids: number[], data: OrganizeInput) =>
+    request("/inbox/organize", { method: "POST", body: JSON.stringify({ conversation_ids: ids, ...data }) }),
+  pin: (id: number, pinned: boolean, team = false) =>
+    request(`/inbox/chats/${id}/pin`, { method: "POST", body: JSON.stringify({ pinned, team }) }),
+  addCategory: (data: { name: string; color: string; icon: string }) =>
+    request("/inbox/categories", { method: "POST", body: JSON.stringify(data) }),
+  editCategory: (id: number, data: { name: string; color: string; icon: string }) =>
+    request(`/inbox/categories/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteCategory: (id: number) => request(`/inbox/categories/${id}`, { method: "DELETE" }),
+  addFilter: (data: InboxFilterInput) => request("/inbox/filters", { method: "POST", body: JSON.stringify(data) }),
+  editFilter: (id: number, data: InboxFilterInput) =>
+    request(`/inbox/filters/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  duplicateFilter: (id: number) => request(`/inbox/filters/${id}/duplicate`, { method: "POST" }),
+  reorderFilters: (ids: number[]) => request("/inbox/filters/reorder", { method: "POST", body: JSON.stringify({ ids }) }),
+  deleteFilter: (id: number) => request(`/inbox/filters/${id}`, { method: "DELETE" }),
+};

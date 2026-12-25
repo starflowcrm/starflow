@@ -3,10 +3,10 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertsDialog } from "@/components/AlertsDialog";
 import { setAppBadge } from "@/lib/push";
-import { Bell, BellOff, CheckCircle2, ChevronDown, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
+import { Ban, Bell, BellOff, CheckCircle2, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
+import { FilterDialog, ManageDialog, OrganizeDialog, ViewBar } from "@/components/InboxViews";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar, accountColor } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -33,6 +33,10 @@ import {
   chattersApi,
   savedRepliesApi,
   errorMessage,
+  inboxApi,
+  type InboxCondition,
+  type InboxFilter,
+  type InboxSetup,
   type SavedReply,
 } from "@/lib/api";
 import { starflowWS } from "@/lib/ws";
@@ -50,7 +54,16 @@ function mergeMessages(current: Message[], incoming: Message[]): Message[] {
   );
 }
 
-type Filter = "all" | "unread" | "unassigned" | "mine" | "closed";
+// The quick views are plain conditions too, so the server does all the filtering
+const OPEN: InboxCondition = { field: "status", op: "is", value: "open" };
+const QUICK_VIEWS: Record<string, InboxCondition[]> = {
+  open: [OPEN],
+  unread: [OPEN, { field: "unread", op: "is", value: true }],
+  unassigned: [OPEN, { field: "assigned", op: "is", value: "none" }],
+  mine: [OPEN, { field: "assigned", op: "is", value: "me" }],
+  closed: [{ field: "status", op: "is", value: "closed" }],
+};
+const ROWS_STEP = 100;
 
 interface SearchResults {
   conversations: Conversation[];
@@ -96,7 +109,18 @@ export default function InboxPage() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   // Phones: search takes the whole screen, and the filters open as a sheet
   const [searchMode, setSearchMode] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  // What the list shows: a quick view, "c:<category id>" or "f:<filter id>"
+  const [view, setView] = useState("open");
+  const [sort, setSort] = useState("");
+  const [rows, setRows] = useState<Conversation[] | null>(null);
+  const [rowsTotal, setRowsTotal] = useState<number | null>(null);
+  const [rowsLimit, setRowsLimit] = useState(ROWS_STEP);
+  const [setup, setSetup] = useState<InboxSetup | null>(null);
+  const [listTick, setListTick] = useState(0);
+  const [picked, setPicked] = useState<Set<number> | null>(null);
+  const [organizing, setOrganizing] = useState<Conversation[] | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [filterEdit, setFilterEdit] = useState<InboxFilter | "new" | null>(null);
   const openWantedRef = useRef<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   // The tip request pinned in the open chat; it may be older than the loaded messages
@@ -117,7 +141,6 @@ export default function InboxPage() {
   // The WS handler is registered once; a ref avoids it closing over a stale
   // selected conversation.
   const selectedConvIdRef = useRef<number | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
@@ -159,7 +182,34 @@ export default function InboxPage() {
     } catch (err) {
       setListError(errorMessage(err, "Could not load conversations"));
     }
+    setListTick((t) => t + 1);
   }, []);
+
+  // The visible list: filtered, sorted and counted on the server
+  useEffect(() => {
+    if (!auth || !selectedAccountId) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      const params: Record<string, string | number | boolean> = { account_id: selectedAccountId, limit: rowsLimit };
+      if (sort) params.sort = sort;
+      if (view === "archived") params.archived = true;
+      else if (view.startsWith("c:")) params.category_id = Number(view.slice(2));
+      else if (view.startsWith("f:")) params.filter_id = Number(view.slice(2));
+      else params.conditions = JSON.stringify(QUICK_VIEWS[view] ?? QUICK_VIEWS.open);
+      inboxApi.chats(params)
+        .then((data: { rows: Conversation[]; total: number }) => { if (!stale) { setRows(data.rows ?? []); setRowsTotal(data.total ?? 0); setListError(""); } })
+        .catch((err: unknown) => {
+          if (stale) return;
+          // A filter someone deleted: fall back to the open chats
+          if (view.startsWith("f:") || view.startsWith("c:")) setView("open");
+          else setListError(errorMessage(err, "Could not load conversations"));
+        });
+      inboxApi.setup(selectedAccountId).then((data) => { if (!stale) setSetup(data); }).catch(() => {});
+    }, 150);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [auth, selectedAccountId, view, sort, rowsLimit, listTick]);
+
+  const changeView = (next: string) => { setView(next); setSort(""); setRows(null); setRowsLimit(ROWS_STEP); setPicked(null); };
 
   const loadAccounts = useCallback(async () => {
     try {
@@ -354,17 +404,11 @@ export default function InboxPage() {
 
   const myChatterId = auth?.role === "chatter" ? auth.user_id : null;
 
+  // Server rows, kept fresh with what the live connection already brought in
   const filteredConversations = useMemo(() => {
-    return conversations.filter((c) => {
-      if (selectedAccountId && c.telegram_account_id !== selectedAccountId) return false;
-      if (filter === "closed") return c.status === "closed";
-      if (c.status === "closed") return false;
-      if (filter === "unread") return c.unread_count > 0 || c.id === selectedConv?.id;
-      if (filter === "unassigned") return c.assigned_chatter_id === null;
-      if (filter === "mine") return c.assigned_chatter_id === myChatterId;
-      return true;
-    });
-  }, [conversations, selectedAccountId, filter, myChatterId, selectedConv?.id]);
+    const live = new Map(conversations.map((c) => [c.id, c]));
+    return (rows ?? []).map((row) => ({ ...row, ...live.get(row.id) }));
+  }, [rows, conversations]);
 
   const conversationCounts = useMemo(() => {
     const map = new Map<number, { total: number; unread: number }>();
@@ -395,6 +439,8 @@ export default function InboxPage() {
 
   const handleSelectAccount = (accountId: number) => {
     setSelectedAccountId(accountId);
+    setRows(null);
+    setPicked(null);
     if (selectedConv && selectedConv.telegram_account_id !== accountId) closeConversation();
   };
 
@@ -541,15 +587,10 @@ export default function InboxPage() {
                     ) : null
   ) : null;
 
-  const filters: { key: Filter; label: string }[] = [
-    { key: "all", label: "Open" },
-    { key: "unread", label: "Unread" },
-    { key: "unassigned", label: "Unassigned" },
-    ...(myChatterId !== null ? [{ key: "mine" as Filter, label: "Mine" }] : []),
-    { key: "closed", label: "Closed" },
-  ];
-
   const canManage = auth?.role === "agency";
+  const chatterNames = useMemo(() => new Map(chatters.map((c) => [c.id, c.name])), [chatters]);
+  const organized = () => { setPicked(null); loadConversations(); };
+  const openDnm = selectedConv ? (filteredConversations.find((c) => c.id === selectedConv.id) ?? selectedConv).do_not_message : false;
   const showConnect = canManage && !loading && !listError && accounts.length === 0 && conversations.length === 0;
 
   return (
@@ -625,32 +666,25 @@ export default function InboxPage() {
                 </span>
               </div>
               {!results && !searching && !searchMode && (
-                <button
-                  type="button"
-                  onClick={() => setFiltersOpen(true)}
-                  aria-haspopup="dialog"
-                  className="flex h-11 w-full items-center justify-between rounded-lg border px-3 text-sm sm:hidden"
-                >
-                  <span><span className="text-muted-foreground">Showing: </span><span className="font-medium">{filters.find((f) => f.key === filter)?.label}</span></span>
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                </button>
+                <ViewBar
+                  setup={setup}
+                  view={view}
+                  onView={changeView}
+                  sort={sort}
+                  onSort={setSort}
+                  isChatter={myChatterId !== null}
+                  onNewFilter={() => setFilterEdit("new")}
+                  onManage={() => setManageOpen(true)}
+                  selecting={picked !== null}
+                  onToggleSelect={() => setPicked((prev) => (prev ? null : new Set()))}
+                  total={rowsTotal}
+                />
               )}
-              {!results && !searching && (
-                <div className="flex flex-wrap gap-1.5 max-sm:hidden" role="group" aria-label="Filter conversations">
-                  {filters.map((f) => (
-                    <button
-                      key={f.key}
-                      type="button"
-                      aria-pressed={filter === f.key}
-                      onClick={() => setFilter(f.key)}
-                      className={cn(
-                        "h-9 shrink-0 rounded-full border px-3 text-sm transition-colors touch:h-10",
-                        filter === f.key ? "border-info bg-info/15 font-medium text-info" : "text-muted-foreground hover:bg-accent/60"
-                      )}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+              {picked && !results && !searching && !searchMode && (
+                <div className="flex items-center gap-2 rounded-lg bg-info/15 px-3 py-1.5 text-sm text-info">
+                  <span className="flex-1">{picked.size} picked</span>
+                  <Button variant="ghost" size="sm" onClick={() => setPicked(new Set(filteredConversations.map((c) => c.id)))}>All shown</Button>
+                  <Button size="sm" disabled={picked.size === 0} onClick={() => setOrganizing(filteredConversations.filter((c) => picked.has(c.id)))}>Organize</Button>
                 </div>
               )}
             </div>
@@ -707,14 +741,32 @@ export default function InboxPage() {
                   </>
                 )}
               </div>
+            ) : rows === null && !listError ? (
+              <Loading>Loading chats...</Loading>
             ) : (
               <ConversationList
                 conversations={filteredConversations}
                 selectedId={selectedConv?.id ?? null}
                 onSelect={handleSelectConversation}
                 myChatterId={myChatterId}
-                emptyTitle={filter === "all" ? "No conversations yet" : "Nothing here"}
-                emptyText={filter === "all" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this filter right now."}
+                categories={setup?.categories}
+                chatterNames={chatterNames}
+                picked={picked}
+                onPick={(conv) => setPicked((prev) => {
+                  const next = new Set(prev);
+                  if (!next.delete(conv.id)) next.add(conv.id);
+                  return next;
+                })}
+                onMore={setup ? (conv) => setOrganizing([conv]) : undefined}
+                emptyTitle={view === "open" ? "No conversations yet" : "Nothing here"}
+                emptyText={view === "open" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this view right now."}
+                footer={rowsTotal !== null && rows !== null && rowsTotal > rows.length ? (
+                  <div className="px-3 pb-4 text-center">
+                    {rowsLimit < 200
+                      ? <Button variant="outline" size="sm" onClick={() => setRowsLimit(200)}>Show more ({rowsTotal - rows.length} more)</Button>
+                      : <p className="text-xs text-muted-foreground">Showing the first {rows.length} of {rowsTotal}. Use a filter or search to narrow it down.</p>}
+                  </div>
+                ) : null}
               />
             )}
           </section>
@@ -759,6 +811,13 @@ export default function InboxPage() {
                     {selectedConv.tags?.map((tag) => <span key={tag} className="rounded-full bg-info/15 px-2 py-0.5 text-xs text-info">{tag}</span>)}
                   </div>
                   {actionError && <Notice className="mx-3 mb-2">{actionError}</Notice>}
+                  {openDnm && (
+                    <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                      <Ban className="h-4 w-4 shrink-0" />
+                      <span className="flex-1">Do not message is on. Starflow will not send anything to this fan.</span>
+                      <Button variant="outline" size="sm" onClick={() => inboxApi.organize([selectedConv.id], { do_not_message: false }).then(loadConversations).catch((err) => setActionError(errorMessage(err, "Could not turn it off")))}>Turn off</Button>
+                    </div>
+                  )}
                 </header>
 
                 {pinnedTip && pinnedTip.conversation_id === selectedConv.id && (
@@ -836,28 +895,30 @@ export default function InboxPage() {
           </section>
         </div>
       )}
-      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Show conversations</DialogTitle></DialogHeader>
-          <div className="mt-3 space-y-1" role="group" aria-label="Filter conversations">
-            {filters.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                aria-pressed={filter === f.key}
-                onClick={() => { setFilter(f.key); setFiltersOpen(false); }}
-                className={cn(
-                  "flex h-12 w-full items-center justify-between rounded-lg px-3 text-left",
-                  filter === f.key ? "bg-info/15 font-medium text-info" : "hover:bg-accent/60"
-                )}
-              >
-                {f.label}
-                {filter === f.key && <CheckCircle2 className="h-4 w-4" />}
-              </button>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {organizing && setup && (
+        <OrganizeDialog chats={organizing} setup={setup} canManage={canManage} onClose={() => setOrganizing(null)} onDone={organized} />
+      )}
+      {manageOpen && setup && (
+        <ManageDialog
+          setup={setup}
+          canManage={canManage}
+          onClose={() => setManageOpen(false)}
+          onEditFilter={(f) => { setManageOpen(false); setFilterEdit(f); }}
+          onChanged={() => setListTick((t) => t + 1)}
+        />
+      )}
+      {filterEdit && setup && (
+        <FilterDialog
+          setup={setup}
+          initial={filterEdit === "new" ? null : filterEdit}
+          canShare={canManage}
+          isChatter={myChatterId !== null}
+          chatters={chatters.map((c) => ({ id: c.id, name: c.name }))}
+          accounts={accounts.map((a) => ({ id: a.id, name: a.display_name || a.phone }))}
+          onClose={() => setFilterEdit(null)}
+          onSaved={(f) => { setFilterEdit(null); changeView(`f:${f.id}`); setListTick((t) => t + 1); }}
+        />
+      )}
       <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} sound={notify} onToggleSound={toggleNotify} />
     </AppShell>
   );

@@ -809,6 +809,7 @@ export default function InboxPage() {
                 onSelect={handleSelectAccount}
                 conversationCounts={conversationCounts}
                 canManage={canManage}
+                failed={!!listError}
               />
             </div>
             {mention && (

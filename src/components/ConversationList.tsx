@@ -153,17 +153,19 @@ export function AccountSwitcher({
   onSelect,
   conversationCounts,
   canManage,
+  failed = false,
 }: {
   accounts: AccountInfo[];
   selectedAccountId: number | null;
   onSelect: (id: number) => void;
   conversationCounts: Map<number, { total: number; unread: number }>;
   canManage: boolean;
+  failed?: boolean;
 }) {
   if (accounts.length === 0) {
     return (
       <div className="px-4 py-4 text-muted-foreground">
-        {canManage ? "No accounts connected" : "No accounts assigned to you yet"}
+        {failed ? "Could not load your accounts" : canManage ? "No accounts connected" : "No accounts assigned to you yet"}
       </div>
     );
   }

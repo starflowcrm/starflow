@@ -196,6 +196,16 @@ export default function AccountSettingsPage() {
             <p className="text-xs text-muted-foreground">You get this from @BotFather in Telegram.</p>
           </div>
 
+          <div data-bot-name-note>
+            <Notice tone="info">
+              <span className="font-semibold">Fans can see this bot&apos;s name when they pay with Stars.</span>{" "}
+              Its picture and @username can show next to it. Give the bot a name and profile picture that suit
+              the creator, for example the creator&apos;s name. Do not use a test name, your agency&apos;s name or
+              anything you would not want a fan to read. To change them, message @BotFather and
+              send /setname for the name or /setuserpic for the picture.
+            </Notice>
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="business-id">Business connection ID</Label>
             <Input id="business-id" placeholder="Fills in automatically"

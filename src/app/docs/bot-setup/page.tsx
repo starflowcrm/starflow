@@ -134,8 +134,8 @@ export default function BotSetupGuidePage() {
               Send <Code>/newbot</Code>.
             </li>
             <li>
-              Give it a display name. Fans see this, so use the creator&apos;s name rather than
-              something internal.
+              Give it a display name. Fans can see this name when they pay with Stars, so use the
+              creator&apos;s name rather than something internal.
             </li>
             <li>
               Give it a username. It has to be unique across all of Telegram and it has to end in{" "}
@@ -147,6 +147,23 @@ export default function BotSetupGuidePage() {
               including the digits before the colon.
             </li>
           </ol>
+          <Note tone="warn" title="Fans can see the bot's name when they pay">
+            <p>
+              When a fan unlocks locked media or pays a tip with Stars, Telegram shows them which
+              bot they are paying. They can see the bot&apos;s name, and its picture and @username can
+              show next to it.
+            </p>
+            <p>
+              Give the bot a name and profile picture that suit the creator, for example the
+              creator&apos;s name and one of their photos. Pick a username in the same style. Do not
+              use a test name, your agency&apos;s name or anything you would not want a fan to read.
+            </p>
+            <p>
+              Already made the bot? Message <Code>@BotFather</Code> and send <Code>/setname</Code>{" "}
+              to change the name or <Code>/setuserpic</Code> to change the picture, then pick your
+              bot. The token and everything in Starflow stay the same.
+            </p>
+          </Note>
           <Note tone="warn" title="Treat the token like a password">
             <p>
               Anyone holding it can send messages as your bot and can drain the Stars wallet. Do

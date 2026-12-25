@@ -55,7 +55,7 @@ export function Overview({ summary }: { summary: Summary }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {METRICS.map((m) => (
           <button
             key={m.key}

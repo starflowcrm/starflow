@@ -435,7 +435,7 @@ export default function AccountsPage() {
           </EmptyState>
         )
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid gap-3 sm:max-md:grid-cols-2 sm:max-md:items-start">
           {accounts.map((account) => {
             const name = account.display_name || account.phone;
             const down = account.is_active && !isConnected(account) && account.session_status !== "connecting";

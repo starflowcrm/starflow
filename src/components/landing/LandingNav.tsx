@@ -38,7 +38,7 @@ export function LandingNav() {
         <Link href="/" aria-label="Starflow home" className="flex min-h-11 items-center rounded-lg"><Logo /></Link>
         <nav aria-label="Main" className="hidden items-center gap-8 text-muted-foreground md:flex">
           {LINKS.map(([href, label]) => (
-            <a key={href} href={href} className="rounded transition-colors hover:text-foreground">{label}</a>
+            <a key={href} href={href} className="rounded transition-colors hover:text-foreground touch:inline-flex touch:min-h-10 touch:items-center">{label}</a>
           ))}
         </nav>
         <div className="flex items-center gap-1">

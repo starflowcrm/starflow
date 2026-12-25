@@ -48,7 +48,7 @@ export default function LoginPage() {
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-sm font-medium text-brand underline-offset-2 hover:underline">Forgot password?</Link>
+            <Link href="/forgot-password" className="-my-2.5 inline-flex min-h-10 items-center text-sm font-medium text-brand underline-offset-2 hover:underline">Forgot password?</Link>
           </div>
           <PasswordInput id="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </div>

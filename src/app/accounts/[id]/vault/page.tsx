@@ -269,7 +269,7 @@ function FolderRow({
               type="button"
               aria-label={label}
               onClick={run}
-              className="flex h-11 w-11 items-center justify-center rounded-md hover:text-foreground md:h-8 md:w-7"
+              className="flex h-11 w-11 items-center justify-center rounded-md hover:text-foreground md:h-8 md:w-7 touch:!h-10 touch:!w-10"
             >
               <Icon className="h-3.5 w-3.5" />
             </button>
@@ -679,7 +679,7 @@ export default function AccountVaultPage() {
       back={canEdit ? { href: `/accounts/${accountId}`, label: "Account" } : { href: "/inbox", label: "Inbox" }}
       actions={uploadButton}
     >
-      <div className="grid items-start gap-6 lg:grid-cols-[18rem_1fr]">
+      <div className="grid items-start gap-6 sm:max-md:grid-cols-2 lg:grid-cols-[18rem_1fr]">
         <section aria-labelledby="folders-title" className="rounded-xl border bg-card p-3">
           <div className="mb-1 flex items-center justify-between pl-2">
             <h2 id="folders-title" className="font-sans text-sm font-semibold">Folders</h2>

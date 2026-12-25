@@ -66,7 +66,7 @@ export function DataTable<T>({
                         type="button"
                         aria-label={rowLabel?.(row)}
                         onClick={(e) => { e.stopPropagation(); onRowClick(row); }}
-                        className="rounded-sm text-left font-medium"
+                        className="rounded-sm text-left font-medium touch:inline-flex touch:min-h-10 touch:items-center"
                       >
                         {c.render(row)}
                       </button>
@@ -90,7 +90,7 @@ export function DataTable<T>({
         </table>
       </div>
 
-      <ul className="space-y-3 md:hidden">
+      <ul className="grid gap-3 sm:grid-cols-2 sm:items-start md:hidden">
         {rows.map((row) => {
           const body = (
             <>
@@ -121,7 +121,7 @@ export function DataTable<T>({
           );
         })}
         {footer && (
-          <li className="rounded-xl border bg-muted/50 p-4">
+          <li className="rounded-xl border bg-muted/50 p-4 sm:col-span-2">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 font-semibold">
               {footer.map((cell, i) => cell !== "" && columns[i] && i > 0 && (
                 <div key={i}>

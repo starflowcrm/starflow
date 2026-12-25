@@ -235,6 +235,14 @@ export const messagesApi = {
     form.append("file", file);
     return requestForm("/messages/send-media", form);
   },
+  /** A free photo or video straight from the vault, with the words as its caption. */
+  sendVaultMedia: (conversationId: number, vaultItemId: number, caption: string) => {
+    const form = new FormData();
+    form.append("conversation_id", String(conversationId));
+    form.append("caption", caption);
+    form.append("vault_item_id", String(vaultItemId));
+    return requestForm("/messages/send-media", form);
+  },
   /** The stored file of a message as a local object URL. The caller revokes it. */
   mediaUrl: async (messageId: number): Promise<string> => {
     const token = getToken();
@@ -316,7 +324,7 @@ export const savedRepliesApi = {
 };
 
 // Scripts: premade messages, sequences with paths, A/B versions and FAQ answers
-export interface ScriptAttach { type: "locked" | "tip"; ask: boolean; stars: number | null; vault_item_id?: number; name?: string; template?: string | null }
+export interface ScriptAttach { type: "locked" | "tip" | "media"; ask: boolean; stars: number | null; vault_item_id?: number; name?: string; media_type?: string; template?: string | null }
 export interface ScriptVariant { id?: number; label?: string; text: string; attach?: ScriptAttach | null; status?: "active" | "winner" | "retired" }
 export interface ScriptStep { id?: number; key?: string; parent?: string | null; parent_id?: number | null; branch: string; title: string; note: string; variants: ScriptVariant[] }
 export interface Script {

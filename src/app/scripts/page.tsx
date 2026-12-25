@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, Copy, FlaskConical, GitBranch, GripVertical, History, MessageSquareText, Plus, Star, Trash2, Trophy } from "lucide-react";
+import { Archive, ChevronDown, ChevronUp, Copy, FlaskConical, GitBranch, GripVertical, History, MessageSquareText, Plus, Star, Trash2, Trophy } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -79,6 +79,17 @@ export default function ScriptsPage() {
     setDrag(null);
     act(() => scriptsApi.reorder(ids));
   };
+  // Phones have no drag: move a script one place up or down among the rows on screen
+  const nudge = (id: number, by: -1 | 1) => {
+    if (!lib) return;
+    const at = rows.findIndex((s) => s.id === id);
+    const other = rows[at + by];
+    if (at < 0 || !other) return;
+    const ids = lib.scripts.map((s) => s.id);
+    const a = ids.indexOf(id), b = ids.indexOf(other.id);
+    [ids[a], ids[b]] = [ids[b], ids[a]];
+    act(() => scriptsApi.reorder(ids));
+  };
   const exportCsv = async () => {
     try {
       const out = await scriptsApi.exportCsv();
@@ -143,9 +154,9 @@ export default function ScriptsPage() {
                     const test = s.steps.some((x) => x.variants.filter((v) => v.status !== "retired").length > 1);
                     return (
                       <li key={s.id} draggable={canEdit} onDragStart={() => setDrag(s.id)} onDragOver={(e) => e.preventDefault()} onDrop={() => drop(s.id)}
-                        className={cn("flex items-center gap-1 px-2", drag === s.id && "opacity-50")}>
+                        className={cn("flex items-center gap-1 px-2 max-md:flex-wrap max-md:pb-1", drag === s.id && "opacity-50")}>
                         {canEdit && <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground max-md:hidden" aria-hidden />}
-                        <button type="button" onClick={() => setEditing({ id: s.id, body: toBody(s) })} className="min-w-0 flex-1 py-3 text-left">
+                        <button type="button" onClick={() => setEditing({ id: s.id, body: toBody(s) })} className="min-w-0 flex-1 py-3 text-left max-md:basis-full max-md:pb-0">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="font-medium">{s.name}</span>
                             {s.shortcut && <span className="font-mono text-xs text-brand">/{s.shortcut}</span>}
@@ -156,10 +167,18 @@ export default function ScriptsPage() {
                           <span className="line-clamp-1 text-sm text-muted-foreground">{s.steps[0]?.variants[0]?.text}</span>
                           <span className="text-xs text-muted-foreground">{[s.folder, accountName(s.account_id), ...s.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ")}</span>
                         </button>
-                        <Button variant="ghost" size="icon" aria-label={s.favorite ? "Remove from my favorites" : "Add to my favorites"} aria-pressed={s.favorite}
+                        <Button variant="ghost" size="icon" className="max-md:ml-auto" aria-label={s.favorite ? "Remove from my favorites" : "Add to my favorites"} aria-pressed={s.favorite}
                           onClick={() => act(() => scriptsApi.favorite(s.id, !s.favorite))}>
                           <Star className={cn(s.favorite && "fill-primary text-primary")} />
                         </Button>
+                        {canEdit && (
+                          <span className="flex md:hidden">
+                            <button type="button" aria-label={`Move ${s.name} up`} disabled={rows[0]?.id === s.id} onClick={() => nudge(s.id, -1)}
+                              className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+                            <button type="button" aria-label={`Move ${s.name} down`} disabled={rows[rows.length - 1]?.id === s.id} onClick={() => nudge(s.id, 1)}
+                              className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
+                          </span>
+                        )}
                         {canEdit && (
                           <>
                             <Button variant="ghost" size="icon" aria-label="Duplicate" title="Duplicate" onClick={() => act(() => scriptsApi.duplicate(s.id))}><Copy /></Button>
@@ -214,6 +233,44 @@ function Numbers({ n }: { n?: ScriptNumbers }) {
   );
 }
 
+/** The sequence drawn as a tree, for computers: one box per step, paths side by side. Click a box to jump to the step. */
+function StepMap({ steps, names }: { steps: ScriptStep[]; names: Record<string, string> }) {
+  const keys = new Set(steps.map((x) => x.key));
+  const kids = (key: string | null | undefined) => steps.filter((x) => (key ? x.parent === key : !x.parent || !keys.has(x.parent)));
+  const node = (step: ScriptStep, level: number): React.ReactNode => {
+    const below = level < 20 ? kids(step.key) : [];
+    const live = step.variants.filter((v) => v.status !== "retired");
+    const attach = live[0]?.attach?.type;
+    return (
+      <li key={step.key} className="flex flex-col items-center">
+        {level > 0 && <span className="h-3 w-px bg-border" aria-hidden />}
+        <button type="button" onClick={() => document.getElementById(`step-${step.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+          className={cn("w-40 rounded-lg border bg-card px-2 py-1.5 text-left text-xs hover:border-info", step.branch && "border-t-4 border-t-info")}>
+          {step.branch && <span className="block truncate font-medium text-info">If: {names[step.branch] ?? step.branch}</span>}
+          <span className="block truncate font-medium">{step.title || `Step ${steps.indexOf(step) + 1}`}</span>
+          <span className="line-clamp-2 text-muted-foreground">{live[0]?.text || "No words yet"}</span>
+          <span className="mt-0.5 flex flex-wrap gap-1 text-[0.6875rem] text-muted-foreground">
+            {live.length > 1 && <span className="flex items-center gap-0.5 text-info"><FlaskConical className="h-3 w-3" />A/B, {live.length} versions</span>}
+            {attach && <span>{attach === "locked" ? "Locked media" : attach === "tip" ? "Tip request" : "Free media"}</span>}
+          </span>
+        </button>
+        {below.length > 0 && (
+          <>
+            <span className="h-3 w-px bg-border" aria-hidden />
+            <ul className={cn("flex items-start gap-3", below.length > 1 && "border-t border-border")}>{below.map((x) => node(x, level + 1))}</ul>
+          </>
+        )}
+      </li>
+    );
+  };
+  return (
+    <div className="overflow-x-auto rounded-xl border bg-secondary/30 p-3 max-md:hidden" data-step-map>
+      <p className="mb-2 text-xs text-muted-foreground">The map of this sequence. Paths sit side by side. Click a box to jump to that step below.</p>
+      <ul className="flex w-max min-w-full items-start justify-center gap-3">{kids(null).map((x) => node(x, 0))}</ul>
+    </div>
+  );
+}
+
 function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
   lib: ScriptLibrary; id: number | null; start: ScriptBody; canEdit: boolean; onClose: () => void; onSaved: () => void;
 }) {
@@ -226,7 +283,7 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
 
   useEffect(() => {
     if (id) scriptsApi.stats(id).then(setStats).catch(() => {});
-    vaultApi.list().then(setVault).catch(() => {});
+    vaultApi.list().then((d) => setVault(d.items ?? [])).catch(() => {});
   }, [id]);
 
   const set = (patch: Partial<ScriptBody>) => setBody((b) => ({ ...b, ...patch }));
@@ -304,9 +361,11 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
             Offer several wordings with {"{Hey|Hi|Hello}"} and Starflow picks one each time, so messages do not all read the same.
           </p>
 
+          {isSeq && body.steps.length > 1 && <StepMap steps={body.steps} names={lib.branches} />}
+
           <ol className="space-y-3">
             {body.steps.map((step, i) => (
-              <li key={step.key} style={{ marginLeft: `${Math.min(depth(step), 4) * (typeof window !== "undefined" && window.innerWidth < 640 ? 12 : 28)}px` }}
+              <li key={step.key} id={`step-${step.key}`} style={{ marginLeft: `${Math.min(depth(step), 4) * (typeof window !== "undefined" && window.innerWidth < 640 ? 12 : 28)}px` }}
                 className={cn("rounded-xl border bg-card p-3", step.branch && "border-l-4 border-l-info")}>
                 {isSeq && (
                   <div className="mb-2 grid gap-2 sm:grid-cols-3">
@@ -348,24 +407,25 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
                         placeholder={body.kind === "faq" ? "The answer" : "The message"} aria-label={`Message, version ${"ABCDE"[j]}`} />
                       <div className="mt-1 grid gap-2 sm:grid-cols-3">
                         <Select aria-label="Attach" value={v.attach?.type ?? ""} onChange={(e) => setVariant(i, j, {
-                          attach: e.target.value ? { type: e.target.value as "locked" | "tip", ask: true, stars: null } : null })}>
+                          attach: e.target.value ? { type: e.target.value as "locked" | "tip" | "media", ask: e.target.value !== "media", stars: null } : null })}>
                           <option value="">Text only</option>
                           <option value="locked">With locked media from the vault</option>
                           <option value="tip">With a tip request</option>
+                          <option value="media">With a free photo or video from the vault</option>
                         </Select>
-                        {v.attach?.type === "locked" && (
+                        {(v.attach?.type === "locked" || v.attach?.type === "media") && (
                           <Select aria-label="Vault item" value={v.attach.vault_item_id ?? ""} onChange={(e) => setVariant(i, j, { attach: { ...v.attach!, vault_item_id: Number(e.target.value) } })}>
                             <option value="">Pick the item</option>
                             {vault.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                           </Select>
                         )}
-                        {v.attach && (
+                        {v.attach && v.attach.type !== "media" && (
                           <Select aria-label="Price" value={v.attach.ask ? "ask" : "fixed"} onChange={(e) => setVariant(i, j, { attach: { ...v.attach!, ask: e.target.value === "ask", stars: e.target.value === "ask" ? null : 50 } })}>
                             <option value="ask">Ask the amount at send</option>
                             <option value="fixed">Fixed amount</option>
                           </Select>
                         )}
-                        {v.attach && !v.attach.ask && (
+                        {v.attach && v.attach.type !== "media" && !v.attach.ask && (
                           <Input type="number" min={1} max={10000} aria-label="Stars" value={v.attach.stars ?? ""} onChange={(e) => setVariant(i, j, { attach: { ...v.attach!, stars: Number(e.target.value) } })} />
                         )}
                       </div>

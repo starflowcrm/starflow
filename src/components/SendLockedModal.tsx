@@ -39,12 +39,17 @@ interface SendLockedModalProps {
     sender_name: string;
     timestamp: string;
   }) => void;
+  /** From a script: open on this vault item with the price and the words filled in. The chatter still checks and sends. */
+  preset?: { vaultItemId?: number; stars?: number | null; caption?: string } | null;
 }
 
-export function SendLockedModal({ open, onOpenChange, conversationId, conversationAccountId, onSent }: SendLockedModalProps) {
-  const [tab, setTab] = useState<"upload" | "vault">("upload");
-  const [starCount, setStarCount] = useState("100");
-  const [caption, setCaption] = useState("");
+export function SendLockedModal({ open, onOpenChange, conversationId, conversationAccountId, onSent, preset }: SendLockedModalProps) {
+  // The preset is read once, when the window opens
+  const [wantedItem] = useState(preset?.vaultItemId ?? null);
+  const [wantedStars] = useState(preset?.stars ?? null);
+  const [tab, setTab] = useState<"upload" | "vault">(preset?.vaultItemId ? "vault" : "upload");
+  const [starCount, setStarCount] = useState(preset?.stars ? String(preset.stars) : "100");
+  const [caption, setCaption] = useState(preset?.caption ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -79,12 +84,14 @@ export function SendLockedModal({ open, onOpenChange, conversationId, conversati
     vaultApi.list(conversationAccountId)
       .then((data) => {
         setVaultItems(data.items ?? []);
+        const wanted = wantedItem ? (data.items ?? []).find((item: VaultItem) => item.id === wantedItem) : null;
+        if (wanted) { setSelectedVaultItem(wanted); if (!wantedStars) setStarCount(String(wanted.default_star_price)); }
         setVaultFolders(data.folders ?? []);
         setVaultLoaded(true);
       })
       .catch((err) => setVaultError(errorMessage(err, "Could not load the vault")))
       .finally(() => setVaultLoading(false));
-  }, [conversationAccountId]);
+  }, [conversationAccountId, wantedItem, wantedStars]);
 
   useEffect(() => {
     if (tab === "vault" && open && !vaultLoaded) loadVault();

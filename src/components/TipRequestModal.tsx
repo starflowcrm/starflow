@@ -18,16 +18,20 @@ const CLEAN: TipTemplate = { key: "clean-line", name: "Clean line", style: "line
   amounts: [], tap: "{emoji} Send {stars} Stars", card: "tip-indigo", thanks: "thanks-indigo", builtin: true, account_id: null,
   needs: ["A bot set up for this account (tips are paid through it)"] };
 
-export function TipRequestModal({ open, onOpenChange, conversationId, fanName, onSent }: {
+export function TipRequestModal({ open, onOpenChange, conversationId, fanName, onSent, preset }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   conversationId: number;
   fanName?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onSent: (message: any) => void;
+  /** From a script: the amount, the note and the look filled in. The chatter still checks and sends. */
+  preset?: { stars?: number | null; note?: string; template?: string | null } | null;
 }) {
   const [starCount, setStarCount] = useState("100");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState((preset?.note ?? "").slice(0, 200));
+  // The preset is read once, when the window opens
+  const [wanted] = useState({ stars: preset?.stars ?? null, template: preset?.template ?? null });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [pin, setPin] = useState(false);
@@ -50,11 +54,13 @@ export function TipRequestModal({ open, onOpenChange, conversationId, fanName, o
     tipTemplatesApi.list(conversationId).then(data => {
       if (gone) return;
       setLooks(data);
-      const first = data.templates.find(t => t.key === data.default);
+      const look = data.can_switch !== false && wanted.template ? data.templates.find(t => t.key === wanted.template) : undefined;
+      const first = look ?? data.templates.find(t => t.key === data.default);
       if (first) pick(first);
+      if (wanted.stars) setStarCount(String(wanted.stars));
     }).catch(() => {});
     return () => { gone = true; };
-  }, [open, conversationId]);
+  }, [open, conversationId, wanted]);
   const style = template.style;
   const canSwitch = looks?.can_switch !== false;
   const choices = looks ? (canSwitch ? looks.templates : looks.templates.filter(t => t.key === looks.default)) : [CLEAN];

@@ -222,7 +222,12 @@ export const HELP_PAGES: HelpPage[] = [
         body: [
           "Write {fan_name}, {nickname}, {creator_name}, {greeting} or {last_purchase} where the detail should go. For a fan field you made, write {field:Birthday}. Add a fallback after a bar for when the detail is empty: {nickname|you}.",
           "Write several wordings in one go with {Hey|Hi|Hello}. Starflow picks one each time, so your messages do not all read the same.",
-          "A script can go with locked media from the vault or a tip request, with a fixed amount in Stars or one you set when you send. Starflow shows a button above the box that opens locked media or the tip request for you.",
+          "A script can go with locked media from the vault or a tip request, with a fixed amount in Stars or one you set when you send. Starflow shows a button above the box that opens locked media or the tip request with the item, the amount and your words already filled in. You check it and send.",
+          "A script can also go with a free photo or video from the vault. A button above the box sends it together with the words in the box, to this one fan, when you tap it.",
+          "To keep a good answer you already sent: hold the message on a phone, or point at it on a computer, and pick Save as FAQ answer. Type what the fan asked and save. People who may edit scripts see this.",
+          "To see a script with this fan's details filled in before you use it, tap the eye next to it in the Scripts list. Nothing is sent from the preview.",
+          "On a computer, a sequence with more than one step shows a map at the top of the builder: one box per step, with the paths side by side. Click a box to jump to that step.",
+          "To change the order of scripts on a phone, use the small up and down arrows on each row. On a computer, drag the row.",
         ],
       },
       {

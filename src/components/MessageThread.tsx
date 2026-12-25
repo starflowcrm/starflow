@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Pin, PinOff, Reply, Star } from "lucide-react";
+import { BookmarkPlus, Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Pin, PinOff, Reply, Star } from "lucide-react";
 import { MessageMedia, mediaLabel, type MediaInfo } from "@/components/MessageMedia";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -200,6 +200,7 @@ export function MessageThread({
   onLoadOlder,
   readUpTo,
   onReply,
+  onSaveFaq,
   onMessageChanged,
 }: {
   messages: Message[];
@@ -213,6 +214,8 @@ export function MessageThread({
   /** The fan has read our messages up to this Telegram message id */
   readUpTo?: number | null;
   onReply?: (msg: Message) => void;
+  /** Keep a sent answer as an FAQ script. Only passed for people who may edit scripts. */
+  onSaveFaq?: (msg: Message) => void;
   /** A message changed from inside the thread (a tip request was pinned or unpinned) */
   onMessageChanged?: (msg: Message) => void;
 }) {
@@ -318,6 +321,17 @@ export function MessageThread({
                         <Reply className="h-4 w-4" />
                       </button>
                     )}
+                    {onSaveFaq && msg.is_outgoing && msg.text && !msg.deleted && (
+                      <button
+                        type="button"
+                        onClick={() => onSaveFaq(msg)}
+                        aria-label="Save as FAQ answer"
+                        title="Save as FAQ answer"
+                        className="absolute -left-9 top-9 hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground md:group-hover/msg:flex"
+                      >
+                        <BookmarkPlus className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -338,6 +352,11 @@ export function MessageThread({
             {actionsFor.text && (
               <button type="button" className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-accent" onClick={() => { navigator.clipboard?.writeText(actionsFor.text).catch(() => {}); setActionsFor(null); }}>
                 <Copy className="h-4 w-4" />Copy text
+              </button>
+            )}
+            {onSaveFaq && actionsFor.is_outgoing && actionsFor.text && !actionsFor.deleted && (
+              <button type="button" className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-accent" onClick={() => { onSaveFaq(actionsFor); setActionsFor(null); }}>
+                <BookmarkPlus className="h-4 w-4" />Save as FAQ answer
               </button>
             )}
             <button type="button" className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-muted-foreground hover:bg-accent" onClick={() => setActionsFor(null)}>

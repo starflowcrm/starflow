@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, HandCoins, Lock, MessageSquareText, Pause, Play, RotateCcw, SkipForward, Square, TriangleAlert, Zap } from "lucide-react";
+import { ChevronDown, HandCoins, ImageIcon, Lock, MessageSquareText, Pause, Play, RotateCcw, SkipForward, Square, TriangleAlert, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ScriptPersona, ScriptRender, ScriptRun } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ export interface FaqHint { script_id: number; step_id: number; variant_id: numbe
 /** Sits above the message box: the sequence this fan is in, a suggested FAQ answer,
  * warnings for the script just loaded, and the creator's voice notes.
  * Everything here only fills the message box. Nothing is sent from this bar. */
-export function ScriptBar({ run, loaded, faq, persona, onLoadNext, onAction, onUseFaq, onDismissFaq, onLocked, onTip }: {
+export function ScriptBar({ run, loaded, faq, persona, onLoadNext, onAction, onUseFaq, onDismissFaq, onLocked, onTip, onMedia, mediaBusy }: {
   run: ScriptRun | null;
   loaded: ScriptRender | null;
   faq: FaqHint | null;
@@ -23,6 +23,9 @@ export function ScriptBar({ run, loaded, faq, persona, onLoadNext, onAction, onU
   onDismissFaq: () => void;
   onLocked: () => void;
   onTip: () => void;
+  /** Send the free photo or video with the words in the message box. One tap, one fan. */
+  onMedia: () => void;
+  mediaBusy?: boolean;
 }) {
   const [voice, setVoice] = useState(false);
   const hasVoice = !!persona && !!(persona.tone || persona.emojis || persona.never_say || persona.notes);
@@ -60,12 +63,21 @@ export function ScriptBar({ run, loaded, faq, persona, onLoadNext, onAction, onU
             <div key={w.kind} role="alert" className="flex items-center gap-2 text-primary"><TriangleAlert className="h-4 w-4 shrink-0" />{w.text}. Check before you send.</div>
           ))}
           {loaded.note && <div className="text-xs text-muted-foreground">Note: {loaded.note}</div>}
-          {loaded.attach && (
+          {loaded.attach?.type === "media" && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <ImageIcon className="h-4 w-4 text-brand" />
+              <span className="min-w-0 flex-1">
+                This script goes with a free {loaded.attach.media_type === "video" ? "video" : "photo"} from the vault{loaded.attach.name ? ` (${loaded.attach.name})` : ""}. Edit the words in the message box, then send them together.
+              </span>
+              <Button size="sm" variant="outline" disabled={mediaBusy} onClick={onMedia}>{mediaBusy ? "Sending..." : `Send with the ${loaded.attach.media_type === "video" ? "video" : "photo"}`}</Button>
+            </div>
+          )}
+          {loaded.attach && loaded.attach.type !== "media" && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {loaded.attach.type === "locked" ? <Lock className="h-4 w-4 text-brand" /> : <HandCoins className="h-4 w-4 text-brand" />}
               <span className="min-w-0 flex-1">
                 This script goes with {loaded.attach.type === "locked" ? `locked media${loaded.attach.name ? ` (${loaded.attach.name})` : ""}` : "a tip request"}
-                {loaded.attach.ask ? ", you set the amount" : ` for ${loaded.attach.stars} Stars`}. The words are in the message box to copy into it.
+                {loaded.attach.ask ? ", you set the amount" : ` for ${loaded.attach.stars} Stars`}. The button opens it with the item, the amount and the words filled in. You check it and send.
               </span>
               <Button size="sm" variant="outline" onClick={loaded.attach.type === "locked" ? onLocked : onTip}>{loaded.attach.type === "locked" ? "Open locked media" : "Open tip request"}</Button>
             </div>

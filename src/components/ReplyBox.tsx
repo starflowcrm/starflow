@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { HandCoins, Loader2, Lock, Paperclip, Plus, SendHorizontal, Smile, X, Zap } from "lucide-react";
+import { Eye, HandCoins, Loader2, Lock, Paperclip, Plus, SendHorizontal, Smile, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/states";
@@ -33,6 +33,9 @@ export function ReplyBox({
   onManageReplies,
   onPickReply,
   inject,
+  onEmptied,
+  draftRef,
+  onPreviewReply,
   replyingTo,
   onCancelReply,
   onTyping,
@@ -51,10 +54,17 @@ export function ReplyBox({
   onPickReply?: (reply: SavedReply) => void;
   /** Words to put in the message box, for the person to change and send. */
   inject?: { text: string; n: number } | null;
+  /** The chatter wiped the box by hand, so whatever comes next is their own words. */
+  onEmptied?: () => void;
+  /** Kept in step with the words in the box, for the page to read at the moment of a tap. */
+  draftRef?: { current: string };
+  /** Show a script with this fan's details filled in, before anything goes in the box. */
+  onPreviewReply?: (reply: SavedReply) => void;
   replyingTo?: string | null;
   onCancelReply?: () => void;
 }) {
   const [text, setText] = useState("");
+  useEffect(() => { if (draftRef) draftRef.current = text; }, [draftRef, text]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -186,16 +196,22 @@ export function ReplyBox({
               return (
                 <div key={reply.id}>
                   {header !== null && header !== "" && <div className="px-2 pb-0.5 pt-2 text-xs font-semibold text-info">{header}</div>}
+                  <div className="flex items-center gap-1">
                   <button
                     type="button"
                     role="option"
                     aria-selected={i === highlight}
                     onClick={() => insertReply(reply)}
-                    className={cn("flex min-h-11 w-full items-baseline gap-2 rounded-lg px-2 py-2 text-left", i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-accent/60")}
+                    className={cn("flex min-h-11 w-full items-baseline gap-2 rounded-lg px-2 py-2 text-left", "min-w-0 flex-1", i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-accent/60")}
                   >
                     {reply.shortcut && <span className="shrink-0 font-mono text-xs text-brand">/{reply.shortcut}</span>}
                     <span className="line-clamp-2 text-sm">{reply.text}</span>
                   </button>
+                  {onPreviewReply && (
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Preview ${reply.shortcut ? `/${reply.shortcut}` : "this script"} for this fan`} title="Preview for this fan"
+                      onClick={() => onPreviewReply(reply)}><Eye /></Button>
+                  )}
+                  </div>
                 </div>
               );
             })}
@@ -288,7 +304,7 @@ export function ReplyBox({
             rows={1}
             aria-label="Message"
             value={text}
-            onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) onTyping?.(); }}
+            onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) onTyping?.(); else if (text.trim()) onEmptied?.(); }}
             onFocus={() => setQuickOpen(false)}
             onKeyDown={handleKeyDown}
             onPaste={(e) => { const pasted = e.clipboardData.files?.[0]; if (pasted && onSendMedia) { e.preventDefault(); pickFile(pasted); } }}

@@ -22,6 +22,7 @@ import { ReplyBox } from "@/components/ReplyBox";
 import { FanProfile, type PanelTab } from "@/components/FanProfile";
 import { ScriptBar, type FaqHint } from "@/components/ScriptBar";
 import { Input, Select } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fanName } from "@/components/ConversationList";
 import { SendLockedModal } from "@/components/SendLockedModal";
 import { TipRequestModal } from "@/components/TipRequestModal";
@@ -148,6 +149,16 @@ export default function InboxPage() {
   const [results, setResults] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  // Save a sent answer as an FAQ script: the message, the fan's question, and how it went
+  const [faqSave, setFaqSave] = useState<{ msg: Message; question: string; busy: boolean; error: string; done: boolean } | null>(null);
+  const draftRef = useRef("");
+  // The words in the box at the moment the locked media or tip window was opened
+  const [presetWords, setPresetWords] = useState("");
+  const openLocked = () => { setPresetWords(draftRef.current); setLockedModalOpen(true); };
+  const openTip = () => { setPresetWords(draftRef.current); setTipModalOpen(true); };
+  // A script shown with this fan's details filled in, before it goes anywhere
+  const [preview, setPreview] = useState<{ reply: SavedReply; r: ScriptRender; conv: number; sequence: boolean } | null>(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileTab, setProfileTab] = useState<PanelTab>("fan");
   // Things that fade on their own: the fan typing, a teammate typing in the open chat, a mention
@@ -620,6 +631,8 @@ export default function InboxPage() {
     const from = scriptLoadedRef.current;
     if (from && from.conv === msg.conversation_id) {
       setScriptLoaded(null);
+      // The words went out inside locked media, a tip request or with a photo: do not leave them in the box
+      if (from.attach) setInject({ text: "", n: Date.now() });
       scriptsApi.recordSend({ conversation_id: msg.conversation_id, script_id: from.script_id, step_id: from.step_id, variant_id: from.variant_id, run_id: from.run, message_id: msg.id })
         .then((r) => { if (from.run) setScriptRun(r.run); })
         .catch(() => {});
@@ -652,6 +665,20 @@ export default function InboxPage() {
     } catch { /* the script was removed meanwhile */ }
   };
 
+  const previewScript = async (reply: SavedReply) => {
+    if (!selectedConv) return;
+    try {
+      const r = await scriptsApi.render(selectedConv.id, reply.id, null);
+      setPreview({ reply, r, conv: selectedConv.id, sequence: scriptLib?.scripts.find((s) => s.id === reply.id)?.kind === "sequence" });
+    } catch { /* the script was removed meanwhile */ }
+  };
+  const applyPreview = () => {
+    if (!preview || !selectedConv || preview.conv !== selectedConv.id) { setPreview(null); return; }
+    if (preview.sequence) pickScript(preview.reply);
+    else { setScriptLoaded({ ...preview.r, conv: preview.conv, run: null }); setInject({ text: preview.r.text, n: Date.now() }); }
+    setPreview(null);
+  };
+
   const pickScript = async (reply: SavedReply) => {
     if (!selectedConv) return;
     const script = scriptLib?.scripts.find((s) => s.id === reply.id);
@@ -680,6 +707,36 @@ export default function InboxPage() {
     if (!selectedConv) return;
     addSentMessage(await messagesApi.send(selectedConv.id, text, replyTo?.id));
     setReplyTo(null);
+  };
+
+  // The free photo or video a script goes with, sent with the words in the box on one tap
+  const sendScriptMedia = async () => {
+    const from = scriptLoadedRef.current;
+    if (!selectedConv || !from?.attach?.vault_item_id || from.conv !== selectedConv.id || mediaBusy) return;
+    setMediaBusy(true);
+    try {
+      addSentMessage(await messagesApi.sendVaultMedia(selectedConv.id, from.attach.vault_item_id, draftRef.current.trim()));
+      setReplyTo(null);
+    } catch (err) {
+      setThreadError(errorMessage(err, "Could not send the photo or video"));
+    } finally { setMediaBusy(false); }
+  };
+
+  const openFaqSave = (msg: Message) => {
+    const at = messages.findIndex((m) => m.id === msg.id);
+    const asked = [...messages.slice(0, at < 0 ? 0 : at)].reverse().find((m) => !m.is_outgoing && m.text);
+    setFaqSave({ msg, question: asked?.text.slice(0, 300) ?? "", busy: false, error: "", done: false });
+  };
+  const saveFaq = async () => {
+    if (!faqSave || !faqSave.question.trim()) return;
+    setFaqSave({ ...faqSave, busy: true, error: "" });
+    try {
+      await scriptsApi.faqFromMessage(faqSave.msg.id, faqSave.question.trim());
+      setFaqSave((f) => f && { ...f, busy: false, done: true });
+      scriptsApi.library().then(setScriptLib).catch(() => {});
+    } catch (err) {
+      setFaqSave((f) => f && { ...f, busy: false, error: errorMessage(err, "Could not save the answer") });
+    }
   };
 
   const handleSendMedia = async (file: File, caption: string) => {
@@ -986,6 +1043,7 @@ export default function InboxPage() {
                   onLoadOlder={handleLoadOlder}
                   readUpTo={selectedConv.read_outbox_max_id}
                   onReply={setReplyTo}
+                  onSaveFaq={scriptLib?.can_edit ? openFaqSave : undefined}
                   onMessageChanged={handleMessageChanged}
                 />
 
@@ -1005,8 +1063,10 @@ export default function InboxPage() {
                   onAction={(action, branch) => scriptRun && scriptsApi.runAction(scriptRun.id, action, branch).then((r) => setScriptRun(r.run)).catch(() => {})}
                   onUseFaq={() => { if (faqHint) { loadScript(faqHint.script_id, faqHint.step_id, null); setFaqDismissed(faqHint.message_id); } }}
                   onDismissFaq={() => faqHint && setFaqDismissed(faqHint.message_id)}
-                  onLocked={() => setLockedModalOpen(true)}
-                  onTip={() => setTipModalOpen(true)}
+                  onLocked={openLocked}
+                  onTip={openTip}
+                  onMedia={sendScriptMedia}
+                  mediaBusy={mediaBusy}
                 />
 
                 <ReplyBox
@@ -1014,13 +1074,16 @@ export default function InboxPage() {
                   onTyping={tellTyping}
                   onSend={handleSend}
                   onSendMedia={handleSendMedia}
-                  onSendLocked={() => setLockedModalOpen(true)}
-                  onRequestTip={() => setTipModalOpen(true)}
+                  onSendLocked={openLocked}
+                  onRequestTip={openTip}
+                  onPreviewReply={previewScript}
                   fanName={selectedConv.nickname || selectedConv.peer_name}
                   savedReplies={savedReplies}
                   onManageReplies={() => router.push("/scripts")}
                   onPickReply={pickScript}
                   inject={inject}
+                  draftRef={draftRef}
+                  onEmptied={() => setScriptLoaded(null)}
                   replyingTo={replyTo ? messageSummary(replyTo) : null}
                   onCancelReply={() => setReplyTo(null)}
                 />
@@ -1046,6 +1109,8 @@ export default function InboxPage() {
                   conversationId={selectedConv.id}
                   conversationAccountId={selectedConv.telegram_account_id}
                   onSent={addSentMessage}
+                  preset={scriptLoaded && scriptLoaded.conv === selectedConv.id && scriptLoaded.attach?.type === "locked"
+                    ? { vaultItemId: scriptLoaded.attach.vault_item_id, stars: scriptLoaded.attach.stars, caption: presetWords || scriptLoaded.text } : null}
                 />
 
                 <TipRequestModal
@@ -1055,7 +1120,63 @@ export default function InboxPage() {
                   conversationId={selectedConv.id}
                   fanName={selectedConv.nickname || selectedConv.peer_name}
                   onSent={addSentMessage}
+                  preset={scriptLoaded && scriptLoaded.conv === selectedConv.id && scriptLoaded.attach?.type === "tip"
+                    ? { stars: scriptLoaded.attach.stars, note: presetWords || scriptLoaded.text, template: scriptLoaded.attach.template } : null}
                 />
+
+                {preview && (
+                  <Dialog open onOpenChange={() => setPreview(null)}>
+                    <DialogContent>
+                      <DialogHeader><DialogTitle>Preview for {selectedConv.nickname || selectedConv.peer_name}</DialogTitle></DialogHeader>
+                      <div className="space-y-3">
+                        {preview.r.warnings.map((w) => <Notice key={w.kind}>{w.text}. Check before you send.</Notice>)}
+                        <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3">{preview.r.text}</p>
+                        {preview.r.attach && (
+                          <p className="text-sm text-muted-foreground">
+                            Goes with {preview.r.attach.type === "locked" ? "locked media" : preview.r.attach.type === "tip" ? "a tip request" : "a free photo or video"}
+                            {preview.r.attach.name ? ` (${preview.r.attach.name})` : ""}
+                            {preview.r.attach.type === "media" ? "" : preview.r.attach.ask ? ", you set the amount" : ` for ${preview.r.attach.stars} Stars`}.
+                          </p>
+                        )}
+                        {preview.sequence && <p className="text-sm text-muted-foreground">This is the first step of a sequence. Starflow lines up each next step and you send every one yourself.</p>}
+                        <p className="text-xs text-muted-foreground">Nothing has been sent. Where a script has several wordings, the pick can differ each time.</p>
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="lg" className="flex-1" onClick={() => setPreview(null)}>Close</Button>
+                          <Button size="lg" className="flex-1" onClick={applyPreview}>{preview.sequence ? "Start the sequence" : "Put in message box"}</Button>
+                        </div>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                )}
+
+                {faqSave && (
+                  <Dialog open onOpenChange={() => setFaqSave(null)}>
+                    <DialogContent>
+                      <DialogHeader><DialogTitle>Save as FAQ answer</DialogTitle></DialogHeader>
+                      {faqSave.done ? (
+                        <div className="space-y-3">
+                          <p className="text-success">Saved. Starflow will suggest this answer when a fan asks something like it. It never sends by itself.</p>
+                          <Button size="lg" className="w-full" onClick={() => setFaqSave(null)}>Done</Button>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {faqSave.error && <Notice>{faqSave.error}</Notice>}
+                          <div className="space-y-1.5">
+                            <label htmlFor="faq-question" className="font-medium">What did the fan ask?</label>
+                            <Input id="faq-question" value={faqSave.question} maxLength={300} placeholder="Do you do customs?"
+                              onChange={(e) => setFaqSave({ ...faqSave, question: e.target.value })} />
+                          </div>
+                          <div className="space-y-1.5">
+                            <p className="font-medium">The answer</p>
+                            <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-2 text-sm">{faqSave.msg.text}</p>
+                            <p className="text-xs text-muted-foreground">You can edit it later in Scripts, under FAQ answers.</p>
+                          </div>
+                          <Button size="lg" className="w-full" disabled={faqSave.busy || !faqSave.question.trim()} onClick={saveFaq}>{faqSave.busy ? "Saving..." : "Save answer"}</Button>
+                        </div>
+                      )}
+                    </DialogContent>
+                  </Dialog>
+                )}
               </>
             ) : (
               <div className="flex flex-1 items-center justify-center overflow-y-auto">

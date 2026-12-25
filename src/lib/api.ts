@@ -634,18 +634,26 @@ export const channelsApi = {
   revokeLink: (id: number, link: string) => post(`/channels/${id}/subscription-links/revoke`, { link }),
   subscribers: (id: number, link: string): Promise<{ subscribers: ChannelPerson[] }> => post(`/channels/${id}/subscription-links/subscribers`, { link }),
   syncSales: (id: number): Promise<{ added: number }> => post(`/channels/${id}/sync-sales`),
+  ofFan: (conversationId: number): Promise<{ channels: FanChannel[] }> => request(`/channels/of-fan/${conversationId}`),
 };
+
+export interface FanChannel { channel_id: number; title: string; kind: string; since: string | null; subscriber: boolean; subscription_until: string | null }
 
 // Content menus and tip games, sold by the creator account's bot
 export interface MenuItemRow { id?: number; section: string; name: string; teaser: string | null; price: number | null; vault_ids: number[]; is_custom: boolean; sold?: number }
-export interface SellMenu { id: number; account_id: number; account_name: string | null; name: string; intro: string | null; is_active: boolean; link: string | null; preview: string; items: MenuItemRow[] }
+export interface SellMenu { id: number; account_id: number; account_name: string | null; name: string; intro: string | null; is_active: boolean; ends_at: string | null; ended: boolean; link: string | null; preview: string; items: MenuItemRow[] }
 export interface PrizeRow { id?: number; label: string; weight: number; vault_item_id: number | null; percent?: number }
 export interface SellGame { id: number; account_id: number; account_name: string | null; kind: string; name: string; intro: string | null; price: number; is_active: boolean; plays: number; link: string | null; preview: string; prizes: PrizeRow[] }
+export interface AuctionBidRow { id: number; fan_name: string | null; amount: number; offered_at: string | null; created_at: string }
+export interface SellAuction { id: number; account_id: number; account_name: string | null; name: string; intro: string | null; start_price: number; min_raise: number; ends_at: string; ended: boolean; vault_item_id: number | null; status: "open" | "paid" | "cancelled"; link: string | null; bids: AuctionBidRow[] }
+export interface AuctionBody { account_id: number; name: string; intro: string | null; start_price: number; min_raise: number; ends_at: string; vault_item_id: number | null }
+export interface SellGoal { id: number; account_id: number; account_name: string | null; name: string; intro: string | null; target: number; amounts: number[]; reward_label: string; vault_item_id: number | null; raised: number; tippers: number; link: string | null }
+export interface GoalBody { account_id: number; name: string; intro: string | null; target: number; amounts: number[]; reward_label: string; vault_item_id: number | null }
 export interface SellTodo { id: number; account_id: number; conversation_id: number | null; fan_name: string | null; kind: "custom" | "prize"; text: string; created_at: string }
 export interface SellPlay { id: number; game: string; fan_name: string | null; prize: string; roll: number; odds: { label: string; percent: number }[]; delivered: boolean; created_at: string }
 export interface SellSale { id: number; kind: string; place: string; paid_to: string; stars: number; fan_name: string | null; created_at: string; refunded_at: string | null; can_refund: boolean }
-export interface SellEverything { menus: SellMenu[]; games: SellGame[]; todos: SellTodo[]; game_kinds: Record<string, string>; sections: string[]; plays?: SellPlay[]; sales?: SellSale[] }
-export interface MenuBody { account_id: number; name: string; intro: string | null; is_active: boolean; items: MenuItemRow[] }
+export interface SellEverything { menus: SellMenu[]; games: SellGame[]; auctions: SellAuction[]; goals: SellGoal[]; todos: SellTodo[]; game_kinds: Record<string, string>; sections: string[]; plays?: SellPlay[]; sales?: SellSale[] }
+export interface MenuBody { account_id: number; name: string; intro: string | null; is_active: boolean; ends_at: string | null; items: MenuItemRow[] }
 export interface GameBody { account_id: number; kind: string; name: string; intro: string | null; price: number; is_active: boolean; prizes: PrizeRow[] }
 export type SellTarget = { conversation_id: number; text?: string } | { channel_id: number; text?: string };
 
@@ -657,7 +665,12 @@ export const sellApi = {
   saveGame: (id: number | null, body: GameBody): Promise<SellGame> =>
     id ? request(`/sell/games/${id}`, { method: "PUT", body: JSON.stringify(body) }) : post("/sell/games", body),
   deleteGame: (id: number) => request(`/sell/games/${id}`, { method: "DELETE" }),
-  send: (what: "menus" | "games", id: number, target: SellTarget) => post(`/sell/${what}/${id}/send`, target),
+  createAuction: (body: AuctionBody): Promise<SellAuction> => post("/sell/auctions", body),
+  cancelAuction: (id: number) => request(`/sell/auctions/${id}`, { method: "DELETE" }),
+  offerAuction: (id: number): Promise<SellAuction> => post(`/sell/auctions/${id}/offer`),
+  createGoal: (body: GoalBody): Promise<SellGoal> => post("/sell/goals", body),
+  endGoal: (id: number) => request(`/sell/goals/${id}`, { method: "DELETE" }),
+  send: (what: "menus" | "games" | "auctions" | "goals", id: number, target: SellTarget) => post(`/sell/${what}/${id}/send`, target),
   todoDone: (id: number) => post(`/sell/todos/${id}/done`),
   refund: (saleId: number) => post(`/sell/sales/${saleId}/refund`),
   leaderboard: (days = 7): Promise<{ top: { conversation_id: number; fan_name: string | null; stars: number; sales: number }[] }> => request(`/sell/leaderboard?days=${days}`),

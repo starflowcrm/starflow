@@ -394,8 +394,8 @@ export const HELP_PAGES: HelpPage[] = [
   },
   {
     slug: "menus-and-games",
-    title: "Content menus and tip games",
-    description: "A price list and games your fans open in the creator's bot, pay for in Stars and get right away.",
+    title: "Menus, games, auctions and tip goals",
+    description: "Price lists, tip games, auctions and tip goals your fans open in the creator's bot and pay for in Stars.",
     sections: [
       {
         heading: "How it works for the fan",
@@ -437,17 +437,54 @@ export const HELP_PAGES: HelpPage[] = [
       {
         heading: "Refunds",
         body: [
-          "Under Recent sales and refunds, Refund gives a fan their Stars back through the bot that took them. It works for tips, menu items and game plays. Telegram takes the Stars from the bot's balance. The sale stays on the list, marked refunded, and Starflow's commission on it is given back.",
+          "Under Recent sales and refunds, Refund gives a fan their Stars back through the bot that took them. It works for tips, menu items, game plays, auction payments and goal tips. Telegram takes the Stars from the bot's balance. The sale stays on the list, marked refunded, and Starflow's commission on it is given back.",
           "Locked media in a chat and channel payments (paid posts, subscriptions) cannot be refunded from Starflow: Telegram gives no way to do that for them here.",
+        ],
+      },
+      {
+        heading: "Limited time offers",
+        body: [
+          "A menu can have an end time: open the menu, set Offer ends, save. The fan sees the end time on the menu. After it the bot answers that the offer has ended and takes no more payments for it. Nothing is sent when the time runs out. To run the offer again, set a new end time.",
+          "A deleted menu keeps its number, so an old link that is still pinned somewhere can never open a newer menu.",
+        ],
+      },
+      {
+        heading: "Auctions",
+        body: [
+          "One thing goes to the highest bidder. Bidding is free: a fan opens the auction in the bot and taps Bid. Each bid must beat the top bid by at least the smallest raise you set. The fan sees the top bid when they open the auction or tap Refresh.",
+          "When the end time passes the bot takes no more bids. Then you open Menus and games and press Send pay link to the winner. The bot sends that one fan an invoice for their bid. When they pay, a vault item is sent at once, or a line lands in To do for a chatter to hand over.",
+          "If the winner does not pay, press Offer to the next bidder. The earlier pay link stops working, so two fans can never both pay. Starflow never sends a pay link by itself and never messages the other bidders.",
+          "An auction cannot be edited after it is made. Cancel it and make a new one instead.",
+        ],
+      },
+      {
+        heading: "Tip goals",
+        body: [
+          "Fans tip toward a target with the tip buttons you chose. The bot shows a progress bar. Before paying the fan reads: a tip is a gift, and if the goal is not reached there is no reward.",
+          "When the goal is reached, the fan whose tip got there receives the reward at once. Everyone who tipped earlier opens the goal in the bot and taps Get my reward. Starflow does not message them: tell them yourself with one channel post, or in their chats. A fan who did not tip cannot collect.",
+          "The reward is a vault item the bot sends, or something a chatter hands over (it lands in To do). Each tip is a sale line of type tip goal. If you end a goal early, you can refund tips one by one under Recent sales and refunds.",
+        ],
+      },
+      {
+        heading: "Which channels a fan is in",
+        body: ["The fan's profile in the inbox shows the creator's channels and groups (the ones added under Channels) that this fan is in, and since when. For a paid subscription it also shows the date it is paid until. Starflow asks Telegram when you open the profile, so it is always current."],
+      },
+      {
+        heading: "The rules these features follow",
+        body: [
+          "Apple and Google both require that when a fan pays for a random item, the chance of each item is shown before the purchase. That is why every game shows its prizes and percentages before the invoice.",
+          "Both stores forbid paying for a chance to win money or anything with cash value unless the app is a licensed gambling app. That is why every play wins, prizes are content or perks only, and Stars or money are never a prize. Telegram's bot rules do not name gambling, but they ban selling illegal or regulated goods and services, and betting and lotteries are regulated almost everywhere.",
+          "Paying only to enter a draw (a raffle) is a lottery in most countries. Starflow has no raffle, and bidding in an auction is free for that reason.",
+          "Telegram has its own Star giveaways for channels: the channel owner buys a giveaway package inside Telegram, and Telegram itself picks the winners at random among the subscribers and hands out the Stars. It cannot be paid from the channel's Star balance, and unclaimed Stars go back to the owner. This is the only clean way to give Stars away. You run it inside the Telegram app. Starflow does not start giveaways.",
         ],
       },
       {
         heading: "Not built, and why",
         body: [
-          "Auction, tip goal with a shared unlock, and countdown offers: each needs Starflow to post or message on a timer when the time runs out, or to message everyone who took part. Starflow does not send on timers or to many chats. A tip goal also takes money for something that may never be reached.",
+          "Live bid updates inside a channel post: the top bid is shown when a fan opens the auction or taps Refresh. Starflow does not edit channel posts on a timer.",
           "Automatic top fans shoutout: publishing what a fan spent needs that fan's agreement, so Starflow posts nothing by itself. The Top fans list on the Menus and games page shows your biggest spenders over 7 or 30 days, for a shoutout you write yourself.",
-          "Blurred cover pictures on menu lines and an animated wheel: the menu is text and buttons for now.",
-          "Prizes in Stars or money: not allowed on Telegram and treated as gambling in most countries.",
+          "Blurred cover pictures on menu lines and an animated wheel: menus and games are text and buttons for now.",
+          "Prizes in Stars or money, and raffles: see the rules above.",
         ],
       },
     ],

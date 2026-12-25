@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { Check, Copy, Gavel, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
@@ -13,13 +13,20 @@ import { Label } from "@/components/ui/label";
 import { EmptyState, Loading, Notice } from "@/components/ui/states";
 import {
   accountsApi, channelsApi, conversationsApi, errorMessage, getAuthData, sellApi, vaultApi,
-  type GameBody, type ManagedChat, type MenuBody, type MenuItemRow, type PrizeRow, type SellEverything, type SellGame, type SellMenu,
+  type AuctionBody, type GameBody, type GoalBody, type ManagedChat, type MenuBody, type MenuItemRow, type PrizeRow, type SellEverything, type SellGame, type SellMenu,
 } from "@/lib/api";
 
 type Account = { id: number; display_name: string | null; phone: string };
 type VaultRow = { id: number; name: string; media_type: string; default_star_price: number };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const digits = (v: string) => v.replace(/\D/g, "");
+/** An ISO time as the value of a date and time field, in the viewer's own time zone, and back. */
+const toField = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const fromField = (v: string) => (v ? new Date(v).toISOString() : null);
 
 function Card({ title, hint, children, action }: { title: string; hint?: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -62,12 +69,13 @@ function MenuDialog({ menu, accounts, sections, onClose, onSaved }: { menu: Sell
   const [name, setName] = useState(old?.name ?? "");
   const [intro, setIntro] = useState(old?.intro ?? "");
   const [items, setItems] = useState<MenuItemRow[]>(old?.items ?? [{ section: "Photos", name: "", teaser: "", price: 100, vault_ids: [], is_custom: false }]);
+  const [endsAt, setEndsAt] = useState(toField(old?.ends_at));
   const [error, setError] = useState("");
   const vault = useVault(accountId);
   const edit = (n: number, change: Partial<MenuItemRow>) => setItems((rows) => rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const save = async () => {
     if (accountId == null) return;
-    const body: MenuBody = { account_id: accountId, name: name.trim(), intro: intro.trim() || null, is_active: true,
+    const body: MenuBody = { account_id: accountId, name: name.trim(), intro: intro.trim() || null, is_active: true, ends_at: fromField(endsAt),
       items: items.map((i) => ({ ...i, name: i.name.trim(), teaser: i.teaser?.trim() || null, is_custom: i.section === "Customs" && i.vault_ids.length === 0 })) };
     try { await sellApi.saveMenu(old?.id ?? null, body); onSaved(); onClose(); } catch (err) { setError(errorMessage(err, "Could not save the menu")); }
   };
@@ -78,6 +86,11 @@ function MenuDialog({ menu, accounts, sections, onClose, onSaved }: { menu: Sell
         <AccountPick accounts={accounts} value={accountId} onChange={setAccountId} locked={!!old} />
         <div><Label htmlFor="menu-name">Menu name</Label><Input id="menu-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="December menu" /></div>
         <div><Label htmlFor="menu-intro">A line under the name (optional)</Label><Textarea id="menu-intro" rows={2} maxLength={500} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+        <div>
+          <Label htmlFor="menu-ends">Offer ends (optional)</Label>
+          <Input id="menu-ends" type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+          <p className="mt-1 text-sm text-muted-foreground">For a limited time offer. The fan sees the end time on the menu, and after it the menu stops selling by itself. Leave empty for a menu with no end.</p>
+        </div>
         {items.map((item, n) => {
           const custom = item.section === "Customs";
           return (
@@ -182,7 +195,89 @@ function GameDialog({ game, accounts, kinds, onClose, onSaved }: { game: SellGam
   );
 }
 
-type Sendable = { what: "menus" | "games"; id: number; name: string; account_id: number; link: string | null };
+function AuctionDialog({ accounts, onClose, onSaved }: { accounts: Account[]; onClose: () => void; onSaved: () => void }) {
+  const [accountId, setAccountId] = useState<number | null>(accounts[0]?.id ?? null);
+  const [name, setName] = useState("");
+  const [intro, setIntro] = useState("");
+  const [start, setStart] = useState("100");
+  const [raise, setRaise] = useState("10");
+  const [endsAt, setEndsAt] = useState(toField(new Date(Date.now() + 24 * 3600 * 1000).toISOString()));
+  const [vaultId, setVaultId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const vault = useVault(accountId);
+  const save = async () => {
+    const ends = fromField(endsAt);
+    if (accountId == null || !ends) { setError("Pick an end time."); return; }
+    const body: AuctionBody = { account_id: accountId, name: name.trim(), intro: intro.trim() || null, start_price: Number(start) || 0, min_raise: Number(raise) || 1, ends_at: ends, vault_item_id: vaultId };
+    try { await sellApi.createAuction(body); onSaved(); onClose(); } catch (err) { setError(errorMessage(err, "Could not save the auction")); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] space-y-4 overflow-y-auto md:max-w-xl">
+        <DialogHeader><DialogTitle>New auction</DialogTitle></DialogHeader>
+        <AccountPick accounts={accounts} value={accountId} onChange={setAccountId} locked={false} />
+        <div><Label htmlFor="auction-name">What is for sale</Label><Input id="auction-name" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Signed print" /></div>
+        <div><Label htmlFor="auction-intro">A line under the name (optional)</Label><Textarea id="auction-intro" rows={2} maxLength={500} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+        <div className="flex gap-2">
+          <div className="flex-1"><Label htmlFor="auction-start">Starting bid, Stars</Label><Input id="auction-start" inputMode="numeric" value={start} onChange={(e) => setStart(digits(e.target.value))} /></div>
+          <div className="flex-1"><Label htmlFor="auction-raise">Smallest raise, Stars</Label><Input id="auction-raise" inputMode="numeric" value={raise} onChange={(e) => setRaise(digits(e.target.value))} /></div>
+        </div>
+        <div><Label htmlFor="auction-ends">Bidding ends</Label><Input id="auction-ends" type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} /></div>
+        <div><Label htmlFor="auction-item">What the winner gets</Label>
+          <Select id="auction-item" value={vaultId ?? ""} onChange={(e) => setVaultId(Number(e.target.value) || null)}>
+            <option value="">Something a chatter hands over</option>
+            {vault.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </Select></div>
+        <Notice tone="info">Bidding is free: nobody pays to bid. After the end time you press Send pay link and the top bidder gets an invoice for their bid. If they do not pay, press it again to offer it to the next bidder. Starflow sends nothing by itself. An auction cannot be edited once made, so bidders always bid on the same thing.</Notice>
+        {error && <Notice>{error}</Notice>}
+        <Button className="w-full" onClick={save}>Start auction</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GoalDialog({ accounts, onClose, onSaved }: { accounts: Account[]; onClose: () => void; onSaved: () => void }) {
+  const [accountId, setAccountId] = useState<number | null>(accounts[0]?.id ?? null);
+  const [name, setName] = useState("");
+  const [intro, setIntro] = useState("");
+  const [target, setTarget] = useState("1000");
+  const [amounts, setAmounts] = useState("50, 100, 250");
+  const [reward, setReward] = useState("");
+  const [vaultId, setVaultId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const vault = useVault(accountId);
+  const save = async () => {
+    if (accountId == null) return;
+    const sizes = amounts.split(/[^0-9]+/).map(Number).filter((n) => n > 0);
+    const body: GoalBody = { account_id: accountId, name: name.trim(), intro: intro.trim() || null, target: Number(target) || 0, amounts: sizes, reward_label: reward.trim(), vault_item_id: vaultId };
+    try { await sellApi.createGoal(body); onSaved(); onClose(); } catch (err) { setError(errorMessage(err, "Could not save the goal")); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] space-y-4 overflow-y-auto md:max-w-xl">
+        <DialogHeader><DialogTitle>New tip goal</DialogTitle></DialogHeader>
+        <AccountPick accounts={accounts} value={accountId} onChange={setAccountId} locked={false} />
+        <div><Label htmlFor="goal-name">Name</Label><Input id="goal-name" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Beach set unlock" /></div>
+        <div><Label htmlFor="goal-intro">A line under the name (optional)</Label><Textarea id="goal-intro" rows={2} maxLength={500} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+        <div className="flex gap-2">
+          <div className="flex-1"><Label htmlFor="goal-target">Goal, Stars</Label><Input id="goal-target" inputMode="numeric" value={target} onChange={(e) => setTarget(digits(e.target.value))} /></div>
+          <div className="flex-1"><Label htmlFor="goal-sizes">Tip buttons (up to 4)</Label><Input id="goal-sizes" value={amounts} onChange={(e) => setAmounts(e.target.value)} /></div>
+        </div>
+        <div><Label htmlFor="goal-reward">Reward, as the fan reads it</Label><Input id="goal-reward" maxLength={80} value={reward} onChange={(e) => setReward(e.target.value)} placeholder="the full beach set" /></div>
+        <div><Label htmlFor="goal-item">What every tipper gets</Label>
+          <Select id="goal-item" value={vaultId ?? ""} onChange={(e) => setVaultId(Number(e.target.value) || null)}>
+            <option value="">Something a chatter hands over</option>
+            {vault.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </Select></div>
+        <Notice tone="info">The fan is told before paying: a tip is a gift, and there is no reward if the goal is not reached. When it is reached, the fan whose tip got there receives the reward at once and every earlier tipper collects theirs with a button in the bot. Nobody is messaged by Starflow. If you end a goal early, refund the tips one by one under Recent sales.</Notice>
+        {error && <Notice>{error}</Notice>}
+        <Button className="w-full" onClick={save}>Start goal</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type Sendable = { what: "menus" | "games" | "auctions" | "goals"; id: number; name: string; account_id: number; link: string | null };
 
 /** One chat or one channel post, now. Never many, never later. */
 function SendDialog({ item, isAgency, onClose }: { item: Sendable; isAgency: boolean; onClose: () => void }) {
@@ -281,6 +376,9 @@ export default function SellPage() {
   const [error, setError] = useState("");
   const [menu, setMenu] = useState<SellMenu | "new" | null>(null);
   const [game, setGame] = useState<SellGame | "new" | null>(null);
+  const [auction, setAuction] = useState(false);
+  const [goal, setGoal] = useState(false);
+  const [offering, setOffering] = useState<{ id: number; label: string } | null>(null);
   const [sending, setSending] = useState<Sendable | null>(null);
   const [removing, setRemoving] = useState<{ title: string; run: () => Promise<unknown> } | null>(null);
   const [refunding, setRefunding] = useState<number | null>(null);
@@ -290,7 +388,7 @@ export default function SellPage() {
   const act = (job: Promise<unknown>) => job.then(load).catch((err) => setError(errorMessage(err, "That did not work")));
 
   return (
-    <AppShell title="Menus and games" description="A price list and tip games your fans open in the creator's bot, pay for in Stars and get right away.">
+    <AppShell title="Menus and games" description="Price lists, tip games, auctions and tip goals your fans open in the creator's bot, pay for in Stars and get right away.">
       <div className="space-y-4">
         {error && <Notice onRetry={load}>{error}</Notice>}
         {!data && !error && <Loading className="py-10" />}
@@ -321,11 +419,12 @@ export default function SellPage() {
                 <ul className="divide-y">
                   {data.menus.map((m) => (
                     <li key={m.id} className="space-y-1.5 py-3">
-                      <p className="font-medium">{m.name} <span className="text-sm font-normal text-muted-foreground">· {m.account_name || "account"}</span></p>
+                      <p className="font-medium">{m.name} <span className="text-sm font-normal text-muted-foreground">· {m.account_name || "account"}</span>
+                        {m.ends_at && <> <Badge variant="secondary">{m.ended ? "Offer ended" : `Ends ${when(m.ends_at)}`}</Badge></>}</p>
                       <p className="text-sm text-muted-foreground">{m.items.map((i) => `${i.name}${i.is_custom ? "" : ` ${i.price} Stars`}${i.sold ? `, sold ${i.sold}` : ""}`).join(" · ")}</p>
                       <LinkRow link={m.link} />
                       <div className="flex flex-wrap gap-1">
-                        <Button size="sm" variant="outline" disabled={!m.link} onClick={() => setSending({ what: "menus", id: m.id, name: m.name, account_id: m.account_id, link: m.link })}><Send className="mr-1 h-4 w-4" />Send</Button>
+                        <Button size="sm" variant="outline" disabled={!m.link || m.ended} onClick={() => setSending({ what: "menus", id: m.id, name: m.name, account_id: m.account_id, link: m.link })}><Send className="mr-1 h-4 w-4" />Send</Button>
                         {isAgency && <Button size="sm" variant="ghost" onClick={() => setMenu(m)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
                         {isAgency && <Button size="sm" variant="danger" onClick={() => setRemoving({ title: `Delete the menu "${m.name}"?`, run: () => sellApi.deleteMenu(m.id) })}><Trash2 className="mr-1 h-4 w-4" />Delete</Button>}
                       </div>
@@ -355,6 +454,62 @@ export default function SellPage() {
               )}
             </Card>
 
+            <Card title="Auctions" hint="Fans bid for free in the bot until the end time. Then you send the pay link to the top bidder. Only the winner pays."
+              action={isAgency ? <Button size="sm" onClick={() => setAuction(true)}><Plus className="mr-1 h-4 w-4" />New</Button> : undefined}>
+              {data.auctions.length === 0 ? <EmptyState title="No auction yet">{isAgency ? "Put one special thing up for bids." : "Your agency has not made an auction yet."}</EmptyState> : (
+                <ul className="divide-y">
+                  {data.auctions.map((a) => {
+                    const top = a.bids[0];
+                    const asked = a.bids.filter((b) => b.offered_at).length;
+                    const next = a.bids.filter((b) => !b.offered_at)[0];
+                    return (
+                      <li key={a.id} className="space-y-1.5 py-3">
+                        <p className="font-medium">{a.name} <span className="text-sm font-normal text-muted-foreground">· {a.account_name || "account"}</span>{" "}
+                          <Badge variant="secondary">{a.status === "paid" ? "Paid" : a.ended ? "Bidding closed" : `Ends ${when(a.ends_at)}`}</Badge></p>
+                        <p className="text-sm text-muted-foreground">Starts at {a.start_price} Stars, raises of {a.min_raise} or more · {top ? <span className="text-success">top bid {top.amount} Stars by {top.fan_name || "a fan"}</span> : "no bids yet"}</p>
+                        {a.bids.length > 0 && (
+                          <ul className="text-sm text-muted-foreground">
+                            {a.bids.slice(0, 5).map((b) => <li key={b.id}>{b.amount} Stars · {b.fan_name || "A fan"} · {when(b.created_at)}{b.offered_at ? ` · pay link sent ${when(b.offered_at)}` : ""}</li>)}
+                          </ul>
+                        )}
+                        {a.status === "open" && !a.ended && <LinkRow link={a.link} />}
+                        <div className="flex flex-wrap gap-1">
+                          {a.status === "open" && !a.ended && <Button size="sm" variant="outline" disabled={!a.link} onClick={() => setSending({ what: "auctions", id: a.id, name: a.name, account_id: a.account_id, link: a.link })}><Send className="mr-1 h-4 w-4" />Send</Button>}
+                          {isAgency && a.status === "open" && a.ended && next && (
+                            <Button size="sm" variant="outline" onClick={() => setOffering({ id: a.id, label: `${next.fan_name || "the next bidder"} for ${next.amount} Stars` })}>
+                              <Gavel className="mr-1 h-4 w-4" />{asked ? "Offer to the next bidder" : "Send pay link to the winner"}</Button>
+                          )}
+                          {isAgency && a.status === "open" && <Button size="sm" variant="danger" onClick={() => setRemoving({ title: `Cancel the auction "${a.name}"?`, run: () => sellApi.cancelAuction(a.id) })}><Trash2 className="mr-1 h-4 w-4" />Cancel</Button>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+
+            <Card title="Tip goals" hint="Fans tip toward a target. When it is reached, everyone who tipped gets the reward. The fan is told up front that a tip is a gift if the goal is not reached."
+              action={isAgency ? <Button size="sm" onClick={() => setGoal(true)}><Plus className="mr-1 h-4 w-4" />New</Button> : undefined}>
+              {data.goals.length === 0 ? <EmptyState title="No tip goal yet">{isAgency ? "Set a target and a reward everyone who tips will get." : "Your agency has not made a tip goal yet."}</EmptyState> : (
+                <ul className="divide-y">
+                  {data.goals.map((g) => (
+                    <li key={g.id} className="space-y-1.5 py-3">
+                      <p className="font-medium">{g.name} <span className="text-sm font-normal text-muted-foreground">· {g.account_name || "account"}</span>{g.raised >= g.target && <> <Badge variant="secondary">Reached</Badge></>}</p>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={g.target} aria-valuenow={Math.min(g.raised, g.target)}>
+                        <div className="h-full bg-success" style={{ width: `${Math.min(100, (100 * g.raised) / Math.max(g.target, 1))}%` }} />
+                      </div>
+                      <p className="text-sm text-muted-foreground"><span className="text-success">{g.raised.toLocaleString()} of {g.target.toLocaleString()} Stars</span> · {g.tippers} {g.tippers === 1 ? "fan" : "fans"} tipped · reward: {g.reward_label}</p>
+                      <LinkRow link={g.link} />
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" variant="outline" disabled={!g.link} onClick={() => setSending({ what: "goals", id: g.id, name: g.name, account_id: g.account_id, link: g.link })}><Send className="mr-1 h-4 w-4" />Send</Button>
+                        {isAgency && <Button size="sm" variant="danger" onClick={() => setRemoving({ title: `End the goal "${g.name}"?`, run: () => sellApi.endGoal(g.id) })}><Trash2 className="mr-1 h-4 w-4" />End</Button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
             {data.plays && (
               <Card title="Every play, on record" hint="The random number is drawn on the server when the fan pays. It and the chances at that moment are kept, so any result can be checked.">
                 {data.plays.length === 0 ? <p className="text-sm text-muted-foreground">No plays yet.</p> : (
@@ -371,7 +526,7 @@ export default function SellPage() {
             )}
 
             {data.sales && (
-              <Card title="Recent sales and refunds" hint="A refund gives the fan their Stars back through the bot that took them. It works for tips, menu items and game plays. Locked media and channel payments cannot be refunded from here.">
+              <Card title="Recent sales and refunds" hint="A refund gives the fan their Stars back through the bot that took them. It works for tips, menu items, game plays, auction payments and goal tips. Locked media and channel payments cannot be refunded from here.">
                 {data.sales.length === 0 ? <p className="text-sm text-muted-foreground">No sales yet.</p> : (
                   <ul className="divide-y">
                     {data.sales.map((s) => (
@@ -394,6 +549,10 @@ export default function SellPage() {
       </div>
       {menu && data && <MenuDialog menu={menu} accounts={accounts} sections={data.sections} onClose={() => setMenu(null)} onSaved={load} />}
       {game && data && <GameDialog game={game} accounts={accounts} kinds={data.game_kinds} onClose={() => setGame(null)} onSaved={load} />}
+      {auction && <AuctionDialog accounts={accounts} onClose={() => setAuction(false)} onSaved={load} />}
+      {goal && <GoalDialog accounts={accounts} onClose={() => setGoal(false)} onSaved={load} />}
+      <ConfirmDialog open={!!offering} title={`Send the pay link to ${offering?.label}?`} description="The bot sends this one fan an invoice for their bid, right away. An earlier pay link for this auction stops working." confirmLabel="Send pay link"
+        onConfirm={async () => { if (offering) await act(sellApi.offerAuction(offering.id)); }} onClose={() => setOffering(null)} />
       {sending && <SendDialog item={sending} isAgency={isAgency} onClose={() => setSending(null)} />}
       <ConfirmDialog open={!!removing} title={removing?.title || ""} description="Fans can no longer open it. Sales and plays already made stay on record." confirmLabel="Yes"
         onConfirm={async () => { if (removing) await act(removing.run()); }} onClose={() => setRemoving(null)} />

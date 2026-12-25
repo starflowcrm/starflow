@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loading, Notice } from "@/components/ui/states";
-import { conversationsApi, errorMessage, teamworkApi, type FanInsights } from "@/lib/api";
+import { channelsApi, conversationsApi, errorMessage, teamworkApi, type FanChannel, type FanInsights } from "@/lib/api";
 import { FanFields, FanSpending, TeamNotes } from "@/components/FanTeamwork";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/components/ConversationList";
@@ -68,6 +68,13 @@ export function FanProfile({
   const [saved, setSaved] = useState(false);
   const [insights, setInsights] = useState<FanInsights | null>(null);
   const [fieldsTick, setFieldsTick] = useState(0);
+  const [inChannels, setInChannels] = useState<FanChannel[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setInChannels([]);
+    channelsApi.ofFan(conversation.id).then((r) => setInChannels(r.channels)).catch(() => {});
+  }, [open, conversation.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -146,6 +153,16 @@ export function FanProfile({
                   {conversation.peer_username && <div className="truncate text-xs text-muted-foreground">@{conversation.peer_username}</div>}
                 </div>
               </div>
+            )}
+            {inChannels.length > 0 && (
+              <ul className="space-y-0.5 text-sm text-muted-foreground">
+                {inChannels.map((c) => (
+                  <li key={c.channel_id}>
+                    In {c.title}{c.since ? `, ${c.subscriber ? "subscriber" : "member"} since ${day(c.since)}` : c.subscriber ? ", subscriber" : ""}
+                    {c.subscription_until ? ` (paid until ${day(c.subscription_until)})` : ""}
+                  </li>
+                ))}
+              </ul>
             )}
             <div className="space-y-1.5">
               <Label htmlFor="fan-nickname">Nickname</Label>

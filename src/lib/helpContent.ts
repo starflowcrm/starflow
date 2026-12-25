@@ -96,6 +96,8 @@ export const HELP_PAGES: HelpPage[] = [
         steps: [
           "The fan gets a normal message from the account with a pay link. Tapping it opens the Stars payment in Telegram.",
           "In the chat it shows as Tip request with the amount, and changes to Paid when the fan pays.",
+          "To keep one at the top of the chat, tick Pin this tip request when you send it, or tap Pin at the top of the chat on any tip request. It is pinned for you and the fan, with no notification, and Starflow shows it in a bar above the chat. One per chat: pinning another takes the old one down.",
+          "While a tip request is pinned the fan can pay it again and again, and each payment counts as its own tip. Unpin it to stop that. A tip request that is not pinned can be paid once.",
           "Tips are paid through the account's bot, so the bot must be set up first (see Bot setup). The Stars land in the bot's balance.",
           "The fan can see the bot's name when they pay, so give the bot a name and picture that suit the creator. To change them, message @BotFather and send /setname or /setuserpic.",
           "Analytics shows tips on their own line next to locked media, for each account and each chatter. The chatter who sent the request gets the credit.",

@@ -1,11 +1,12 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Reply, Star } from "lucide-react";
+import { Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Pin, PinOff, Reply, Star } from "lucide-react";
 import { MessageMedia, mediaLabel, type MediaInfo } from "@/components/MessageMedia";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loading, Notice } from "@/components/ui/states";
+import { messagesApi, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export interface Message {
@@ -21,6 +22,9 @@ export interface Message {
   reply_to_tg_id?: number | null;
   edited?: boolean;
   deleted?: boolean;
+  /** A tip request pinned at the top of the chat, for the fan too */
+  pinned?: boolean;
+  paid_count?: number;
 }
 
 /** One line that stands for a message, for reply quotes and previews. */
@@ -87,22 +91,77 @@ const LONG_PRESS_MS = 450;
 const bubbleClass = (outgoing: boolean) =>
   outgoing ? "rounded-br-md bg-bubble text-bubble-foreground" : "rounded-bl-md border bg-card text-card-foreground";
 
-function TipBubble({ tip, msg }: { tip: NonNullable<ReturnType<typeof parseTip>>; msg: Message }) {
+function tipStatus(tip: { paid: boolean }, msg: Message) {
+  const times = msg.paid_count || (tip.paid ? 1 : 0);
+  if (msg.pinned) return times ? `Pinned, tip any time. Paid ${times} ${times === 1 ? "time" : "times"}` : "Pinned, tip any time";
+  if (tip.paid) return times > 1 ? `Paid ${times} times` : "Paid";
+  return "Waiting for the fan to pay";
+}
+
+/** Pin or unpin one tip request. Problems come back as plain steps, shown under the button. */
+function usePinTip(msg: Message, onChanged?: (msg: Message) => void) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const toggle = async () => {
+    setBusy(true); setProblem("");
+    try {
+      onChanged?.(await (msg.pinned ? messagesApi.unpinTip(msg.id) : messagesApi.pinTip(msg.id)));
+    } catch (err) {
+      setProblem(errorMessage(err, msg.pinned ? "It was not unpinned. Try again." : "It was not pinned. Try again."));
+    } finally { setBusy(false); }
+  };
+  return { busy, problem, toggle };
+}
+
+function TipBubble({ tip, msg, onChanged }: { tip: NonNullable<ReturnType<typeof parseTip>>; msg: Message; onChanged?: (msg: Message) => void }) {
+  const { busy, problem, toggle } = usePinTip(msg, onChanged);
+  const canPin = msg.is_outgoing && !msg.deleted && !!msg.telegram_message_id;
   return (
-    <div data-tip={tip.paid ? "paid" : "open"} className={cn("w-64 max-w-[85%] overflow-hidden rounded-xl", bubbleClass(msg.is_outgoing))}>
+    <div data-tip={tip.paid ? "paid" : "open"} data-pinned={msg.pinned ? "yes" : "no"} className={cn("w-64 max-w-[85%] overflow-hidden rounded-xl", bubbleClass(msg.is_outgoing))}>
       <div className="flex items-center gap-3 bg-indigo px-3.5 py-3 text-paper">
         <HandCoins className="h-6 w-6 shrink-0 text-olive" />
         <div className="min-w-0">
           <div className="font-semibold">Tip request, {tip.stars} Stars</div>
           <div className={cn("flex items-center gap-1 text-xs", tip.paid ? "font-semibold text-olive" : "text-paper/75")}>
-            {tip.paid ? <><Star className="h-3.5 w-3.5 fill-current" />Paid</> : "Waiting for the fan to pay"}
+            {msg.pinned ? <Pin className="h-3.5 w-3.5 shrink-0" /> : tip.paid ? <Star className="h-3.5 w-3.5 shrink-0 fill-current" /> : null}
+            {tipStatus(tip, msg)}
           </div>
         </div>
       </div>
       <div className="px-3.5 py-2.5">
         {tip.note && <div className="whitespace-pre-wrap break-words">{tip.note}</div>}
+        {canPin && (
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={toggle}
+            className="mt-2 h-10 w-full border-current/30 bg-transparent text-current hover:bg-black/10 hover:text-current">
+            {msg.pinned ? <PinOff /> : <Pin />}
+            {busy ? (msg.pinned ? "Unpinning..." : "Pinning...") : msg.pinned ? "Unpin" : "Pin at the top of the chat"}
+          </Button>
+        )}
+        {problem && <p role="alert" className="mt-2 rounded-lg bg-black/15 p-2 text-xs">{problem}</p>}
         <Meta msg={msg} />
       </div>
+    </div>
+  );
+}
+
+/** The bar at the top of the thread that shows which tip request is pinned in the chat. */
+export function PinnedTipBar({ msg, onChanged }: { msg: Message; onChanged?: (msg: Message) => void }) {
+  const tip = parseTip(msg.text);
+  const { busy, problem, toggle } = usePinTip(msg, onChanged);
+  if (!tip) return null;
+  return (
+    <div data-pinned-bar className="border-b bg-info/10 px-3 py-2 md:px-6">
+      <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <Pin className="h-4 w-4 shrink-0 text-info" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium">Pinned for the fan: tip request, {tip.stars} Stars</div>
+          <div className="truncate text-xs text-muted-foreground">{tip.note ? `${tip.note}. ` : ""}{tipStatus(tip, msg).replace(/^Pinned, t/, "T")}</div>
+        </div>
+        <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" disabled={busy} onClick={toggle}>
+          <PinOff />{busy ? "Unpinning..." : "Unpin"}
+        </Button>
+      </div>
+      {problem && <p role="alert" className="mx-auto mt-2 max-w-3xl text-xs text-destructive">{problem}</p>}
     </div>
   );
 }
@@ -141,6 +200,7 @@ export function MessageThread({
   onLoadOlder,
   readUpTo,
   onReply,
+  onMessageChanged,
 }: {
   messages: Message[];
   peerName: string;
@@ -153,6 +213,8 @@ export function MessageThread({
   /** The fan has read our messages up to this Telegram message id */
   readUpTo?: number | null;
   onReply?: (msg: Message) => void;
+  /** A message changed from inside the thread (a tip request was pinned or unpinned) */
+  onMessageChanged?: (msg: Message) => void;
 }) {
   const [actionsFor, setActionsFor] = useState<Message | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -225,7 +287,7 @@ export function MessageThread({
                 {locked ? (
                   <LockedMediaBubble locked={locked} msg={msg} />
                 ) : tip ? (
-                  <TipBubble tip={tip} msg={msg} />
+                  <TipBubble tip={tip} msg={msg} onChanged={onMessageChanged} />
                 ) : (
                   <div
                     className={cn("group/msg relative max-w-[85%] select-text rounded-xl px-3.5 py-2.5 md:max-w-[70%]", bubbleClass(msg.is_outgoing), msg.deleted && "opacity-60")}

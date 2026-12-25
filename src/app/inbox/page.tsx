@@ -17,7 +17,7 @@ import {
   type Conversation,
   type AccountInfo,
 } from "@/components/ConversationList";
-import { MessageThread, messageSummary, type Message } from "@/components/MessageThread";
+import { MessageThread, PinnedTipBar, messageSummary, type Message } from "@/components/MessageThread";
 import { ReplyBox } from "@/components/ReplyBox";
 import { FanProfile } from "@/components/FanProfile";
 import { SavedRepliesDialog } from "@/components/SavedRepliesDialog";
@@ -99,6 +99,11 @@ export default function InboxPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const openWantedRef = useRef<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  // The tip request pinned in the open chat; it may be older than the loaded messages
+  const [pinnedTip, setPinnedTip] = useState<Message | null>(null);
+  const trackPinned = useCallback((msg: Message) => {
+    setPinnedTip((prev) => (msg.pinned ? msg : prev?.id === msg.id ? null : prev));
+  }, []);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -178,6 +183,10 @@ export default function InboxPage() {
       setThreadLoading(true);
     }
     setThreadError("");
+    if (!refresh) setPinnedTip(null);
+    messagesApi.pinnedTip(convId)
+      .then((r: { message: Message | null }) => { if (selectedConvIdRef.current === convId) setPinnedTip(r.message); })
+      .catch(() => {});
     try {
       const msgs: Message[] = await conversationsApi.getMessages(convId);
       // Another chat may have been opened while this one was loading
@@ -321,6 +330,7 @@ export default function InboxPage() {
         if (selectedConvIdRef.current !== convId) return prev;
         return prev.map((m) => m.id === msg.id ? { ...m, ...msg } : m);
       });
+      if (selectedConvIdRef.current === convId) trackPinned(msg);
     });
 
     const unsubAccount = starflowWS.on("account_status", () => loadAccounts());
@@ -340,7 +350,7 @@ export default function InboxPage() {
       unsubUpdate();
       starflowWS.disconnect();
     };
-  }, [auth, loadConversations, loadAccounts, loadThread]);
+  }, [auth, loadConversations, loadAccounts, loadThread, trackPinned]);
 
   const myChatterId = auth?.role === "chatter" ? auth.user_id : null;
 
@@ -482,6 +492,14 @@ export default function InboxPage() {
   const addSentMessage = (msg: Message) => {
     if (selectedConvIdRef.current !== msg.conversation_id) return;
     setMessages((prev) => mergeMessages(prev, [msg]));
+    trackPinned(msg);
+  };
+
+  // A tip request was pinned or unpinned in the thread or in the bar above it
+  const handleMessageChanged = (msg: Message) => {
+    if (selectedConvIdRef.current !== msg.conversation_id) return;
+    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m)));
+    trackPinned(msg);
   };
 
   const handleSend = async (text: string) => {
@@ -743,6 +761,10 @@ export default function InboxPage() {
                   {actionError && <Notice className="mx-3 mb-2">{actionError}</Notice>}
                 </header>
 
+                {pinnedTip && pinnedTip.conversation_id === selectedConv.id && (
+                  <PinnedTipBar key={`pin-${pinnedTip.id}`} msg={pinnedTip} onChanged={handleMessageChanged} />
+                )}
+
                 <MessageThread
                   key={selectedConv.id}
                   messages={messages}
@@ -755,6 +777,7 @@ export default function InboxPage() {
                   onLoadOlder={handleLoadOlder}
                   readUpTo={selectedConv.read_outbox_max_id}
                   onReply={setReplyTo}
+                  onMessageChanged={handleMessageChanged}
                 />
 
                 <ReplyBox

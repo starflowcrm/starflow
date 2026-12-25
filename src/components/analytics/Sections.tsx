@@ -217,9 +217,9 @@ export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; me
               <thead>
                 <tr className="border-b">
                   {table.cols.map((c) => (
-                    <th key={c.k} scope="col" className={cn("py-2 text-xs font-medium text-muted-foreground", wide ? "px-1.5 align-bottom leading-tight" : "whitespace-nowrap px-3", numeric(c) ? "text-right" : "text-left")}>
-                      <span className="inline-flex items-center gap-0.5">
-                        <button type="button" className="hover:text-foreground" onClick={() => setSort({ k: c.k, down: sort?.k === c.k ? !sort.down : true })}>
+                    <th key={c.k} scope="col" className={cn("py-2 text-xs font-medium text-muted-foreground", wide ? "px-1 align-bottom leading-tight" : "whitespace-nowrap px-3", numeric(c) ? "text-right" : "text-left")}>
+                      <span className={cn("inline-flex gap-0.5", wide ? cn("flex-col", numeric(c) ? "items-end" : "items-start") : "items-center")}>
+                        <button type="button" className={cn("hover:text-foreground", wide && (numeric(c) ? "text-right" : "text-left"))} onClick={() => setSort({ k: c.k, down: sort?.k === c.k ? !sort.down : true })}>
                           {c.label || "Name"}{sort?.k === c.k ? (sort.down ? " ↓" : " ↑") : ""}
                         </button>
                         <InfoButton id={c.m} metrics={metrics} onOpen={onInfo} />
@@ -232,7 +232,7 @@ export function TableBlock({ table, metrics, onInfo, onCsv }: { table: Table; me
                 {shown.map((row, i) => (
                   <tr key={i}>
                     {table.cols.map((c) => (
-                      <td key={c.k} className={cn("py-2", wide ? "px-1.5" : "px-3", numeric(c) ? "whitespace-nowrap text-right tabular-nums" : "max-w-[18rem] break-words")}>{show(row[c.k], c.fmt)}</td>
+                      <td key={c.k} className={cn("py-2", wide ? "px-1" : "px-3", numeric(c) ? cn("text-right tabular-nums", !wide && "whitespace-nowrap") : "max-w-[18rem] break-words")}>{show(row[c.k], c.fmt)}</td>
                     ))}
                   </tr>
                 ))}

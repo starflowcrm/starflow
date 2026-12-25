@@ -15,7 +15,7 @@ type Style = "line" | "image" | "card" | "menu" | "unlock" | "invoice";
 const STYLES: { key: Style; name: string; needs: string }[] = [
   { key: "line", name: "Text line", needs: "A normal message from this account. Tapping the underlined line opens the Stars payment in Telegram." },
   { key: "image", name: "Picture", needs: "A picture from this account with the tappable line under it. Works in any chat, no bot permission needed." },
-  { key: "card", name: "Link card", needs: "The tappable line with Telegram's large preview card of the payment. Telegram decides whether the card shows a picture." },
+  { key: "card", name: "Link card", needs: "The tappable line with Telegram's large preview card of the payment. In our test on 12/25 Telegram built the card without the picture, so the fan may see the card with text only." },
   { key: "menu", name: "Tip menu", needs: "One message with a tappable line per amount, so the fan picks. Only the first payment counts unless it is pinned." },
   { key: "unlock", name: "Unlock box", needs: "Telegram's own blurred box with the price on it. The fan pays the tip and it opens into a thank-you card. Sent by the bot, so the bot must be allowed to reply and the fan must have written in the last 24 hours." },
   { key: "invoice", name: "Invoice card", needs: "A real invoice card with a picture and a Pay button, sent by this account via its bot. The bot needs inline mode on in BotFather (/setinline)." },

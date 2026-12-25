@@ -8,7 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loading, Notice } from "@/components/ui/states";
-import { conversationsApi, errorMessage } from "@/lib/api";
+import { conversationsApi, errorMessage, teamworkApi, type FanInsights } from "@/lib/api";
+import { FanFields, FanSpending, TeamNotes } from "@/components/FanTeamwork";
+import { cn } from "@/lib/utils";
 import type { Conversation } from "@/components/ConversationList";
 
 interface LockedItem {
@@ -31,13 +33,26 @@ interface Profile {
 const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : "Unknown";
 
+export type PanelTab = "fan" | "spend" | "team";
+const TABS: [PanelTab, string][] = [["fan", "Fan"], ["spend", "Spending"], ["team", "Team notes"]];
+
 /** Notes, tags and spend for one fan. A slide-up sheet on phones. */
 export function FanProfile({
   conversation,
   open,
   onOpenChange,
   onSaved,
+  tab,
+  onTab,
+  me,
+  canManage,
+  onHanded,
 }: {
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
+  me: { role: string; id: number };
+  canManage: boolean;
+  onHanded: () => void;
   conversation: Conversation;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -51,6 +66,13 @@ export function FanProfile({
   const [newTag, setNewTag] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [insights, setInsights] = useState<FanInsights | null>(null);
+  const [fieldsTick, setFieldsTick] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    teamworkApi.insights(conversation.id).then(setInsights).catch(() => {});
+  }, [open, conversation.id, fieldsTick]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +114,20 @@ export function FanProfile({
           <DialogTitle>{conversation.peer_name || "Fan"}</DialogTitle>
         </DialogHeader>
         {error && <Notice className="mb-3">{error}</Notice>}
-        {!profile && !error ? (
+        <div className="mb-3 flex gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Fan panel">
+          {TABS.map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)}
+              className={cn("h-9 flex-1 rounded-md text-sm touch:h-10", tab === key ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "team" ? (
+          <TeamNotes conversationId={conversation.id} accountId={conversation.telegram_account_id} me={me} canManage={canManage}
+            assignedChatterId={conversation.assigned_chatter_id} onHanded={onHanded} />
+        ) : tab === "spend" ? (
+          insights ? <FanSpending insights={insights} /> : <Loading>Loading spending...</Loading>
+        ) : !profile && !error ? (
           <Loading>Loading profile...</Loading>
         ) : (
           <div className="space-y-4">
@@ -138,6 +173,9 @@ export function FanProfile({
               <Textarea id="fan-notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What should the next chatter know about this fan?" />
             </div>
             <Button onClick={save} disabled={saving} className="w-full">{saving ? "Saving..." : saved ? "Saved" : "Save"}</Button>
+            {insights && (
+              <FanFields key={`fields-${insights.fields.map((f) => f.id).join("-")}`} conversationId={conversation.id} insights={insights} canManage={canManage} onChanged={() => setFieldsTick((t) => t + 1)} />
+            )}
             {profile && (
               <div>
                 <div className="mb-2 text-sm font-medium">Locked media sent ({profile.locked_media.length})</div>

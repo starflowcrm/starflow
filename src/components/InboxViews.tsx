@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input, Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/states";
 import {
-  errorMessage, inboxApi,
+  errorMessage, inboxApi, teamworkApi,
   type InboxCategory, type InboxCondition, type InboxFilter, type InboxSetup, type OrganizeInput,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -94,6 +94,7 @@ export function ViewBar({
           f.smart ? "Smart category: fills itself from a rule" : f.shared ? "Shared filter" : "Your private filter"))}
         {chip("closed", "Closed")}
         {chip("archived", "Archived")}
+        {chip("snoozed", "Snoozed", counts?.snoozed || undefined, "gray", "clock", "Chats you snoozed. They come back to the top of your list when their time is up.")}
         <button type="button" onClick={onNewFilter} className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-dashed px-3 text-sm text-muted-foreground hover:bg-accent/60 touch:h-10">
           <Plus className="h-3.5 w-3.5" /> Filter
         </button>
@@ -136,7 +137,7 @@ function LookPicker({ setup, color, icon, onChange }: {
   );
 }
 
-type Kind = "category" | "text" | "number" | "days" | "minutes" | "bool" | "assigned" | "account" | "status";
+type Kind = "category" | "text" | "number" | "days" | "minutes" | "bool" | "assigned" | "account" | "status" | "custom";
 const FIELDS: { field: string; label: string; kind: Kind; ops: [string, string][]; yes?: string; no?: string }[] = [
   { field: "category", label: "Category", kind: "category", ops: [["is", "is"], ["is_not", "is not"]] },
   { field: "tag", label: "Tag", kind: "text", ops: [["has", "has"], ["has_not", "does not have"]] },
@@ -159,6 +160,8 @@ const FIELDS: { field: string; label: string; kind: Kind; ops: [string, string][
   { field: "has_notes", label: "Has notes", kind: "bool", ops: [["is", "is"]] },
   { field: "status", label: "Chat status", kind: "status", ops: [["is", "is"]] },
   { field: "text", label: "Name or username", kind: "text", ops: [["has", "contains"]] },
+  { field: "snoozed", label: "Snoozed by me", kind: "bool", ops: [["is", "is"]] },
+  { field: "custom", label: "Fan detail (your own fields)", kind: "custom", ops: [["has", "contains"], ["is_set", "is filled in"], ["is_empty", "is empty"]] },
 ];
 const fieldDef = (field: string) => FIELDS.find((f) => f.field === field) ?? FIELDS[0];
 
@@ -170,6 +173,7 @@ function startValue(kind: Kind, isChatter: boolean): unknown {
   if (kind === "assigned") return isChatter ? "me" : "none";
   if (kind === "status") return "open";
   if (kind === "text") return "";
+  if (kind === "custom") return { text: "" };
   return null;
 }
 
@@ -257,6 +261,18 @@ export function FilterDialog({
         <Select aria-label="Status" value={String(c.value)} onChange={(e) => change(index, { value: e.target.value })} className="w-28">
           <option value="open">Open</option><option value="closed">Closed</option>
         </Select>
+      );
+    }
+    if (def.kind === "custom") {
+      const v = (c.value && typeof c.value === "object" ? c.value : {}) as { field?: number; text?: string };
+      return (
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <Select aria-label="Fan field" value={String(v.field ?? "")} onChange={(e) => change(index, { value: { field: Number(e.target.value), text: v.text ?? "" } })} className="min-w-0 flex-1">
+            {v.field === undefined && <option value="">Pick a field</option>}
+            {(setup.fields ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </Select>
+          {c.op === "has" && <Input aria-label="Text to look for" value={v.text ?? ""} onChange={(e) => change(index, { value: { ...v, text: e.target.value } })} className="min-w-0 flex-1" />}
+        </span>
       );
     }
     if (def.kind === "text") {
@@ -480,7 +496,10 @@ export function OrganizeDialog({
   const [tag, setTag] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [snoozeAt, setSnoozeAt] = useState("");
   const one = chats.length === 1 ? chats[0] : null;
+  const snooze = (until: Date | null) => run(() => teamworkApi.snooze(chats[0].id, until ? until.toISOString() : null));
+  const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d; };
   const ids = chats.map((c) => c.id);
 
   const run = async (action: () => Promise<unknown>, keepOpen = false) => {
@@ -535,7 +554,24 @@ export function OrganizeDialog({
           {one && canManage && (one.pinned === "team"
             ? row("Unpin for the team", "Take it off the top for everyone", () => run(() => inboxApi.pin(one.id, false, true)))
             : row("Pin for the whole team", "On top for every chatter on this account", () => run(() => inboxApi.pin(one.id, true, true))))}
-          {one && row("Mark unread", "Puts the unread badge back so it gets looked at again. Telegram is not told.", () => organize({ unread: true }))}
+          {one && (one.unread_count > 0
+            ? row("Mark read", "Clears the unread badge for you. Telegram is not told.", () => organize({ unread: false }))
+            : row("Mark unread", "Puts the unread badge back for you, so you look at it again. Your teammates' lists do not change. Telegram is not told.", () => organize({ unread: true })))}
+          {one && (one.snoozed_until ? row("End snooze", "Bring this chat back into your list now", () => snooze(null)) : (
+            <div className="rounded-lg px-3 py-2.5">
+              <span className="block font-medium">Snooze</span>
+              <span className="block text-xs text-muted-foreground">Hides the chat from your list until the time you pick, then it comes back on top. Only a reminder for you. Nothing is sent to the fan.</span>
+              <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => snooze(new Date(Date.now() + 3600000))}>1 hour</Button>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => snooze(new Date(Date.now() + 3 * 3600000))}>3 hours</Button>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => snooze(tomorrow())}>Tomorrow 9:00</Button>
+              </span>
+              <span className="mt-1.5 flex items-center gap-1.5">
+                <Input type="datetime-local" aria-label="Snooze until" value={snoozeAt} onChange={(e) => setSnoozeAt(e.target.value)} className="min-w-0 flex-1" />
+                <Button variant="outline" size="sm" disabled={busy || !snoozeAt} onClick={() => snooze(new Date(snoozeAt))}>Set</Button>
+              </span>
+            </div>
+          ))}
           {one?.muted
             ? row("Unmute", "Show this chat at full strength again", () => organize({ muted: false }))
             : row("Mute", "The chat stays in the list but is shown faded", () => organize({ muted: true }))}

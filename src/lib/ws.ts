@@ -140,6 +140,13 @@ class StarflowWS {
     }
   };
 
+  /** Tell the server something small, like "I am typing in this chat". Dropped when offline. */
+  send(data: Record<string, unknown>) {
+    if (this.ws?.readyState === WebSocket.OPEN && this.status === "online") {
+      try { this.ws.send(JSON.stringify(data)); } catch {}
+    }
+  }
+
   on(type: string, handler: WSEventHandler) {
     if (!this.handlers.has(type)) {
       this.handlers.set(type, new Set());

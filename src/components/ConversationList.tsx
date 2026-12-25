@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { BellOff, Ban, Check, MoreHorizontal, Pin, Settings } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlarmClock, BellOff, Ban, Check, MoreHorizontal, Pin, Settings } from "lucide-react";
 import type { InboxCategory } from "@/lib/api";
 import { CHIP_COLORS, LookIcon } from "@/components/InboxViews";
 import { Avatar } from "@/components/ui/avatar";
@@ -39,6 +39,11 @@ export interface Conversation {
   last_purchase_at?: string | null;
   unpaid_offers?: number;
   pinned?: "me" | "team" | null;
+  /** "online" only while Telegram itself says so; fans who hide it never show */
+  presence?: "online" | null;
+  snoozed_until?: string | null;
+  snooze_due?: boolean;
+  custom_fields?: Record<string, string>;
 }
 
 /** "5m", "3h", "2d": how long ago, short. */
@@ -63,6 +68,8 @@ function RowFacts({ conv, category, now, chatterName }: { conv: Conversation; ca
   const tags = conv.tags ?? [];
   const chip = "inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-xs";
   const facts = [
+    conv.snooze_due && <span key="due" title="You snoozed this chat and the time is up. Open it to clear the reminder." className={cn(chip, CHIP_COLORS.orange)}><AlarmClock className="h-3 w-3" />Snooze ended</span>,
+    !conv.snooze_due && conv.snoozed_until && <span key="snz" title="Hidden from your list until this time. Only a reminder for you; nothing is sent." className={cn(chip, CHIP_COLORS.gray)}><AlarmClock className="h-3 w-3" />Until {new Date(conv.snoozed_until).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>,
     conv.do_not_message && <span key="dnm" title="Starflow refuses to send anything to this fan until the flag is turned off" className={cn(chip, CHIP_COLORS.red)}><Ban className="h-3 w-3" />Do not message</span>,
     category && <span key="cat" title="Category" className={cn(chip, CHIP_COLORS[category.color])}><LookIcon icon={category.icon} className="h-3 w-3" />{category.name}</span>,
     !!conv.spent_stars && (
@@ -217,6 +224,65 @@ export function AccountSwitcher({
   );
 }
 
+/** A row that can be dragged sideways on a touch screen: left to archive, right to mark unread. */
+function SwipeRow({
+  enabled, leftLabel, rightLabel, onLeft, onRight, children,
+}: {
+  enabled: boolean;
+  leftLabel: string;
+  rightLabel: string;
+  onLeft: () => void;
+  onRight: () => void;
+  children: React.ReactNode;
+}) {
+  const inner = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; dx: number; live: boolean } | null>(null);
+  const swipedAt = useRef(0);
+  // Rows far off screen are not laid out or painted until they scroll near
+  const lazy = { contentVisibility: "auto", containIntrinsicSize: "auto 84px" } as React.CSSProperties;
+  if (!enabled) return <li className="flex items-stretch" style={lazy}>{children}</li>;
+  const move = (dx: number) => { if (inner.current) inner.current.style.transform = dx ? `translateX(${dx}px)` : ""; };
+  return (
+    <li className="relative overflow-hidden rounded-lg" style={lazy}>
+      <div aria-hidden className="absolute inset-0 flex items-center justify-between rounded-lg bg-muted px-4 text-xs font-medium">
+        <span className="text-info">{rightLabel}</span>
+        <span className="text-muted-foreground">{leftLabel}</span>
+      </div>
+      <div
+        ref={inner}
+        className="relative flex items-stretch bg-card"
+        onTouchStart={(e) => { const t = e.touches[0]; drag.current = { x: t.clientX, y: t.clientY, dx: 0, live: false }; }}
+        onTouchMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const dx = e.touches[0].clientX - d.x;
+          const dy = e.touches[0].clientY - d.y;
+          if (!d.live) {
+            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag.current = null; return; }
+            if (Math.abs(dx) < 14) return;
+            d.live = true;
+          }
+          d.dx = Math.max(-128, Math.min(128, dx));
+          move(d.dx);
+        }}
+        onTouchEnd={() => {
+          const d = drag.current;
+          drag.current = null;
+          move(0);
+          if (!d?.live) return;
+          swipedAt.current = Date.now();
+          if (d.dx <= -88) onLeft();
+          else if (d.dx >= 88) onRight();
+        }}
+        onTouchCancel={() => { drag.current = null; move(0); }}
+        onClickCapture={(e) => { if (Date.now() - swipedAt.current < 400) { e.preventDefault(); e.stopPropagation(); } }}
+      >
+        {children}
+      </div>
+    </li>
+  );
+}
+
 /* Conversation List */
 export function ConversationList({
   conversations,
@@ -230,8 +296,11 @@ export function ConversationList({
   picked,
   onPick,
   onMore,
+  onSwipe,
   footer,
 }: {
+  /** Phones: swipe a row left to archive it, right to mark it unread. */
+  onSwipe?: (conv: Conversation, action: "archive" | "unread") => void;
   categories?: InboxCategory[];
   chatterNames?: Map<number, string>;
   /** When set, rows are being picked for a bulk change instead of opened. */
@@ -269,7 +338,14 @@ export function ConversationList({
           const unread = conv.unread_count > 0;
 
           return (
-            <li key={conv.id} className="flex items-stretch">
+            <SwipeRow
+              key={conv.id}
+              enabled={!!onSwipe && !picked}
+              leftLabel={conv.archived ? "Back to inbox" : "Archive"}
+              rightLabel={unread ? "Mark read" : "Mark unread"}
+              onLeft={() => onSwipe?.(conv, "archive")}
+              onRight={() => onSwipe?.(conv, "unread")}
+            >
               <button
                 type="button"
                 onClick={() => (picked ? onPick?.(conv) : onSelect(conv))}
@@ -286,7 +362,10 @@ export function ConversationList({
                     {picked.has(conv.id) && <Check className="h-4 w-4" />}
                   </span>
                 ) : (
-                  <Avatar name={conv.peer_name} className="h-11 w-11" />
+                  <span className="relative shrink-0">
+                    <Avatar name={conv.peer_name} className="h-11 w-11" />
+                    {conv.presence === "online" && <span role="img" aria-label="Online now" title="Online on Telegram right now. Shown only for fans who let Telegram share it." className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-success ring-2 ring-card" />}
+                  </span>
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
@@ -318,7 +397,7 @@ export function ConversationList({
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
               )}
-            </li>
+            </SwipeRow>
           );
         })}
       </ul>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertsDialog } from "@/components/AlertsDialog";
 import { setAppBadge } from "@/lib/push";
-import { Ban, Bell, BellOff, CheckCircle2, ChevronLeft, RotateCcw, Search, UserRound, X } from "lucide-react";
+import { Ban, Bell, BellOff, CheckCircle2, ChevronLeft, NotebookPen, RotateCcw, Search, UserRound, UsersRound, X } from "lucide-react";
 import { FilterDialog, ManageDialog, OrganizeDialog, ViewBar } from "@/components/InboxViews";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar, accountColor } from "@/components/ui/avatar";
@@ -19,7 +19,7 @@ import {
 } from "@/components/ConversationList";
 import { MessageThread, PinnedTipBar, messageSummary, type Message } from "@/components/MessageThread";
 import { ReplyBox } from "@/components/ReplyBox";
-import { FanProfile } from "@/components/FanProfile";
+import { FanProfile, type PanelTab } from "@/components/FanProfile";
 import { SavedRepliesDialog } from "@/components/SavedRepliesDialog";
 import { Input, Select } from "@/components/ui/input";
 import { fanName } from "@/components/ConversationList";
@@ -146,6 +146,13 @@ export default function InboxPage() {
   const [searching, setSearching] = useState(false);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileTab, setProfileTab] = useState<PanelTab>("fan");
+  // Things that fade on their own: the fan typing, a teammate typing in the open chat, a mention
+  const [fanTyping, setFanTyping] = useState<{ account: number; peer: number; at: number } | null>(null);
+  const [teammate, setTeammate] = useState<{ conv: number; name: string; at: number } | null>(null);
+  const [mention, setMention] = useState<{ conv: number; text: string } | null>(null);
+  const typedAtRef = useRef(0);
+  const meRef = useRef<{ role: string; id: number } | null>(null);
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   const [repliesDialogOpen, setRepliesDialogOpen] = useState(false);
   const [chatters, setChatters] = useState<ChatterOption[]>([]);
@@ -193,6 +200,7 @@ export default function InboxPage() {
       const params: Record<string, string | number | boolean> = { account_id: selectedAccountId, limit: rowsLimit };
       if (sort) params.sort = sort;
       if (view === "archived") params.archived = true;
+      else if (view === "snoozed") params.snoozed = true;
       else if (view.startsWith("c:")) params.category_id = Number(view.slice(2));
       else if (view.startsWith("f:")) params.filter_id = Number(view.slice(2));
       else params.conditions = JSON.stringify(QUICK_VIEWS[view] ?? QUICK_VIEWS.open);
@@ -385,6 +393,34 @@ export default function InboxPage() {
 
     const unsubAccount = starflowWS.on("account_status", () => loadAccounts());
 
+    // Telegram told the account that a fan came online or went away. We only listen.
+    const unsubPresence = starflowWS.on("presence", (data) => {
+      setRows((prev) => prev && prev.map((r) => (
+        r.telegram_account_id === data.account_id && r.peer_id === data.peer_id
+          ? { ...r, presence: (data.presence as "online" | null) ?? null } : r)));
+    });
+    const unsubFanTyping = starflowWS.on("fan_typing", (data) => {
+      setFanTyping({ account: data.account_id as number, peer: data.peer_id as number, at: Date.now() });
+    });
+    const unsubTeammate = starflowWS.on("teammate_typing", (data) => {
+      const me = meRef.current;
+      if (me && data.role === me.role && data.id === me.id) return;
+      setTeammate({ conv: data.conversation_id as number, name: String(data.name || "A teammate"), at: Date.now() });
+    });
+    const unsubNote = starflowWS.on("thread_note", (data) => {
+      const me = meRef.current;
+      const note = data.note as { kind: string; author_name: string; author_role: string; author_id: number; mentions: { role: string; id: number }[] };
+      if (!me || (note.author_role === me.role && note.author_id === me.id)) return;
+      if (!note.mentions.some((m) => m.role === me.role && m.id === me.id)) return;
+      setMention({
+        conv: data.conversation_id as number,
+        text: note.kind === "handoff"
+          ? `${note.author_name} handed you the chat with ${data.peer_name || "a fan"}`
+          : `${note.author_name} mentioned you in a note on ${data.peer_name || "a fan"}`,
+      });
+      if (notifyRef.current) chime();
+    });
+
     // Catch up on whatever arrived while the connection was down
     const unsubReconnect = starflowWS.on("reconnected", () => {
       loadConversations();
@@ -394,6 +430,10 @@ export default function InboxPage() {
 
     return () => {
       unsubAccount();
+      unsubPresence();
+      unsubFanTyping();
+      unsubTeammate();
+      unsubNote();
       unsubReconnect();
       unsubMsg();
       unsubConv();
@@ -403,12 +443,39 @@ export default function InboxPage() {
   }, [auth, loadConversations, loadAccounts, loadThread, trackPinned]);
 
   const myChatterId = auth?.role === "chatter" ? auth.user_id : null;
+  const me = useMemo(() => (auth ? { role: auth.role, id: auth.user_id } : null), [auth]);
+  useEffect(() => { meRef.current = me; }, [me]);
+
+  // "Typing" and "someone else is here" go away a few seconds after the last signal
+  useEffect(() => {
+    if (!fanTyping && !teammate) return;
+    const timer = setTimeout(() => {
+      setFanTyping((t) => (t && Date.now() - t.at >= 6000 ? null : t));
+      setTeammate((t) => (t && Date.now() - t.at >= 7000 ? null : t));
+    }, 7100);
+    return () => clearTimeout(timer);
+  }, [fanTyping, teammate]);
+
+  const tellTyping = () => {
+    const id = selectedConvIdRef.current;
+    if (!id || Date.now() - typedAtRef.current < 3000) return;
+    typedAtRef.current = Date.now();
+    starflowWS.send({ type: "typing", conversation_id: id });
+  };
+
+  const handleSwipe = (conv: Conversation, action: "archive" | "unread") => {
+    const change = action === "archive" ? { archived: !conv.archived } : { unread: !(conv.unread_count > 0) };
+    inboxApi.organize([conv.id], change).then(loadConversations).catch((err) => setListError(errorMessage(err, "That did not work")));
+  };
 
   // Server rows, kept fresh with what the live connection already brought in
   const filteredConversations = useMemo(() => {
     const live = new Map(conversations.map((c) => [c.id, c]));
-    return (rows ?? []).map((row) => ({ ...row, ...live.get(row.id) }));
-  }, [rows, conversations]);
+    // Unread is per person and comes with the row; the open chat is being read
+    return (rows ?? []).map((row) => ({
+      ...row, ...live.get(row.id), unread_count: row.id === selectedConv?.id ? 0 : row.unread_count,
+    }));
+  }, [rows, conversations, selectedConv?.id]);
 
   const conversationCounts = useMemo(() => {
     const map = new Map<number, { total: number; unread: number }>();
@@ -454,7 +521,8 @@ export default function InboxPage() {
     setActionError("");
     loadThread(conv.id);
     // A person opened this chat, so clear its badge here. Telegram is not told.
-    if (conv.unread_count > 0) conversationsApi.markRead(conv.id).catch(() => {});
+    if (conv.unread_count > 0 || conv.snooze_due) conversationsApi.markRead(conv.id).then(() => setListTick((t) => t + 1)).catch(() => {});
+    setTeammate(null);
   };
 
   // Open the chat a push notification pointed at, once the list has it
@@ -590,6 +658,9 @@ export default function InboxPage() {
   const canManage = auth?.role === "agency";
   const chatterNames = useMemo(() => new Map(chatters.map((c) => [c.id, c.name])), [chatters]);
   const organized = () => { setPicked(null); loadConversations(); };
+  const openRow = selectedConv ? filteredConversations.find((c) => c.id === selectedConv.id) : undefined;
+  const openOnline = openRow?.presence === "online";
+  const openTyping = !!selectedConv && !!fanTyping && fanTyping.account === selectedConv.telegram_account_id && fanTyping.peer === selectedConv.peer_id;
   const openDnm = selectedConv ? (filteredConversations.find((c) => c.id === selectedConv.id) ?? selectedConv).do_not_message : false;
   const showConnect = canManage && !loading && !listError && accounts.length === 0 && conversations.length === 0;
 
@@ -623,6 +694,17 @@ export default function InboxPage() {
                 canManage={canManage}
               />
             </div>
+            {mention && (
+              <div className="m-3 flex items-center gap-2 rounded-lg border border-info/40 bg-info/15 px-3 py-2 text-sm text-info">
+                <span className="min-w-0 flex-1">{mention.text}</span>
+                <Button variant="outline" size="sm" onClick={() => {
+                  const conv = conversations.find((c) => c.id === mention.conv);
+                  setMention(null);
+                  if (conv) { handleSelectConversation(conv); setProfileTab("team"); setProfileOpen(true); }
+                }}>Open</Button>
+                <Button variant="ghost" size="icon" aria-label="Dismiss" onClick={() => setMention(null)}><X /></Button>
+              </div>
+            )}
             {listError && (
               <Notice className="m-3" onRetry={() => { setListError(""); loadConversations(); loadAccounts(); }}>
                 {listError}
@@ -758,6 +840,7 @@ export default function InboxPage() {
                   return next;
                 })}
                 onMore={setup ? (conv) => setOrganizing([conv]) : undefined}
+                onSwipe={handleSwipe}
                 emptyTitle={view === "open" ? "No conversations yet" : "Nothing here"}
                 emptyText={view === "open" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this view right now."}
                 footer={rowsTotal !== null && rows !== null && rowsTotal > rows.length ? (
@@ -779,7 +862,10 @@ export default function InboxPage() {
                     <Button variant="ghost" size="icon" className="-mr-2 sm:hidden" onClick={closeConversation} aria-label="Back to conversations">
                       <ChevronLeft className="!h-5 !w-5" />
                     </Button>
-                    <Avatar name={selectedConv.peer_name} />
+                    <span className="relative shrink-0">
+                      <Avatar name={selectedConv.peer_name} />
+                      {openOnline && <span role="img" aria-label="Online now" title="Online on Telegram right now" className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-success ring-2 ring-sidebar" />}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-2">
                         <h2 className="truncate font-sans text-base font-semibold">{fanName(selectedConv)}</h2>
@@ -793,7 +879,10 @@ export default function InboxPage() {
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: accountColor(selectedAccount.id) }}
                           />
-                          <span className="truncate">via {selectedAccount.display_name || selectedAccount.phone}</span>
+                          <span className="truncate">
+                            {openTyping ? <span className="text-info">typing...</span> : openOnline ? <span className="text-success">online</span> : null}
+                            {(openTyping || openOnline) && " · "}via {selectedAccount.display_name || selectedAccount.phone}
+                          </span>
                         </div>
                       )}
                     </div>
@@ -803,7 +892,8 @@ export default function InboxPage() {
                     ) : (
                       <Button variant="ghost" size="icon" onClick={() => handleStatus("closed")} aria-label="Mark this chat closed" title="Mark this chat closed"><CheckCircle2 /></Button>
                     )}
-                    <Button variant="ghost" size="icon" onClick={() => setProfileOpen(true)} aria-label="Fan profile" title="Fan profile"><UserRound /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => { setProfileTab("team"); setProfileOpen(true); }} aria-label="Team notes and handover" title="Team notes: private notes, mentions and handing this chat to a teammate"><NotebookPen /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => { setProfileTab("fan"); setProfileOpen(true); }} aria-label="Fan profile" title="Fan profile"><UserRound /></Button>
                   </div>
                   <div className={cn("flex flex-wrap items-center gap-1.5 px-3 pb-2 md:px-6", !selectedConv.tags?.length && selectedConv.status !== "closed" && "md:hidden", !selectedConv.tags?.length && selectedConv.status !== "closed" && !assignControl && "hidden")}>
                     {assignControl && <div className="md:hidden">{assignControl}</div>}
@@ -839,8 +929,16 @@ export default function InboxPage() {
                   onMessageChanged={handleMessageChanged}
                 />
 
+                {teammate && teammate.conv === selectedConv.id && (
+                  <div role="status" className="flex shrink-0 items-center gap-2 border-t border-primary/40 bg-primary/15 px-4 py-1.5 text-sm text-brand">
+                    <UsersRound className="h-4 w-4 shrink-0" />
+                    <span>{teammate.name} is typing in this chat too. Check with them before you send, so the fan does not get two answers.</span>
+                  </div>
+                )}
+
                 <ReplyBox
                   key={`reply-${selectedConv.id}`}
+                  onTyping={tellTyping}
                   onSend={handleSend}
                   onSendMedia={handleSendMedia}
                   onSendLocked={() => setLockedModalOpen(true)}
@@ -858,6 +956,11 @@ export default function InboxPage() {
                   open={profileOpen}
                   onOpenChange={setProfileOpen}
                   onSaved={applyConversation}
+                  tab={profileTab}
+                  onTab={setProfileTab}
+                  me={me ?? { role: "chatter", id: 0 }}
+                  canManage={canManage}
+                  onHanded={loadConversations}
                 />
 
                 <SavedRepliesDialog

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { HandCoins, Loader2, Lock, Paperclip, SendHorizontal, Smile, X, Zap } from "lucide-react";
+import { HandCoins, Loader2, Lock, Paperclip, Plus, SendHorizontal, Smile, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/states";
@@ -33,7 +33,10 @@ export function ReplyBox({
   onManageReplies,
   replyingTo,
   onCancelReply,
+  onTyping,
 }: {
+  /** Called while the person types, so teammates in the same chat can be warned. Never reaches the fan. */
+  onTyping?: () => void;
   onSend: (text: string) => Promise<void>;
   onSendMedia?: (file: File, caption: string) => Promise<void>;
   onSendLocked: () => void;
@@ -52,6 +55,7 @@ export function ReplyBox({
   const [preview, setPreview] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [repliesOpen, setRepliesOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -132,7 +136,7 @@ export function ReplyBox({
       if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((h) => (h - 1 + matches.length) % matches.length); return; }
       if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); insertReply(matches[highlight]); return; }
     }
-    if (e.key === "Escape" && (showReplies || emojiOpen)) { e.stopPropagation(); setRepliesOpen(false); setEmojiOpen(false); if (slash !== null) setText(""); return; }
+    if (e.key === "Escape" && (showReplies || emojiOpen || quickOpen)) { e.stopPropagation(); setRepliesOpen(false); setEmojiOpen(false); setQuickOpen(false); if (slash !== null) setText(""); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send();
@@ -184,6 +188,24 @@ export function ReplyBox({
             })}
           </div>
         )}
+        {quickOpen && (
+          <div className="absolute inset-x-0 bottom-full z-20 mx-auto max-w-3xl rounded-t-xl border bg-popover p-2 text-popover-foreground shadow-float md:hidden" role="menu" aria-label="Quick actions">
+            {([
+              [Lock, "Locked media", "Pick from the vault and set a price in Stars", onSendLocked],
+              onRequestTip && [HandCoins, "Tip request", "Ask for a tip, with the look you choose", onRequestTip],
+              [Zap, "Scripts", "Your saved replies. Typing / opens them too.", () => setRepliesOpen(true)],
+              onSendMedia && [Paperclip, "Photo, video or file", "Sent as a normal free message", () => fileRef.current?.click()],
+            ].filter(Boolean) as [typeof Lock, string, string, () => void][]).map(([Icon, label, hint, action]) => (
+              <button key={label} type="button" role="menuitem" onClick={() => { setQuickOpen(false); action(); }} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent/60">
+                <Icon className="h-5 w-5 shrink-0 text-brand" />
+                <span className="min-w-0">
+                  <span className="block font-medium">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {emojiOpen && (
           <div className="absolute inset-x-0 bottom-full z-20 mx-auto max-w-3xl rounded-t-xl border bg-popover p-2 shadow-float md:inset-x-4 md:mb-2 md:max-w-sm md:rounded-xl" aria-label="Emoji">
             <div className="grid max-h-48 grid-cols-8 gap-0.5 overflow-y-auto overscroll-contain md:grid-cols-10">
@@ -227,22 +249,25 @@ export function ReplyBox({
             accept="image/*,video/*,audio/*,application/pdf,.zip,.txt,.doc,.docx"
             onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }}
           />
-          <Button variant="ghost" className="h-11 min-w-10 shrink-0 px-2 text-brand md:px-3" onClick={onSendLocked} aria-label="Send locked media">
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 text-brand md:hidden" onClick={() => { setQuickOpen((o) => !o); setEmojiOpen(false); setRepliesOpen(false); }} aria-label="Quick actions: locked media, tip request, scripts, files" aria-expanded={quickOpen}>
+            <Plus className={cn("transition-transform", quickOpen && "rotate-45")} />
+          </Button>
+          <Button variant="ghost" className="h-11 min-w-10 shrink-0 px-2 text-brand max-md:hidden md:px-3" onClick={onSendLocked} aria-label="Send locked media">
             <Lock />
             <span className="max-lg:hidden">Send locked</span>
           </Button>
           {onRequestTip && (
-            <Button variant="ghost" className="h-11 min-w-10 shrink-0 px-2 text-brand md:px-3" onClick={onRequestTip} aria-label="Request a tip" title="Request a tip">
+            <Button variant="ghost" className="h-11 min-w-10 shrink-0 px-2 text-brand max-md:hidden md:px-3" onClick={onRequestTip} aria-label="Request a tip" title="Request a tip">
               <HandCoins />
               <span className="max-xl:hidden">Request tip</span>
             </Button>
           )}
           {onSendMedia && (
-            <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0" onClick={() => fileRef.current?.click()} aria-label="Attach a photo, video or file" title="Attach a photo, video or file">
+            <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => fileRef.current?.click()} aria-label="Attach a photo, video or file" title="Attach a photo, video or file">
               <Paperclip />
             </Button>
           )}
-          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-[430px]:hidden sm:max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => { setRepliesOpen((o) => !o); setEmojiOpen(false); }} aria-label="Saved replies" title="Saved replies (type /)" aria-expanded={showReplies}>
             <Zap />
           </Button>
           <Textarea
@@ -250,7 +275,8 @@ export function ReplyBox({
             rows={1}
             aria-label="Message"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) onTyping?.(); }}
+            onFocus={() => setQuickOpen(false)}
             onKeyDown={handleKeyDown}
             onPaste={(e) => { const pasted = e.clipboardData.files?.[0]; if (pasted && onSendMedia) { e.preventDefault(); pickFile(pasted); } }}
             placeholder={file ? "Add a caption..." : "Type a message, or / for saved replies"}
@@ -258,7 +284,7 @@ export function ReplyBox({
             disabled={disabled || sending}
             className="min-h-11 flex-1 resize-none sm:placeholder:overflow-hidden sm:placeholder:text-ellipsis sm:placeholder:whitespace-nowrap"
           />
-          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0 max-md:hidden" onClick={() => { setEmojiOpen((o) => !o); setRepliesOpen(false); }} aria-label="Emoji" aria-expanded={emojiOpen}>
+          <Button variant="ghost" size="icon" className="h-11 w-10 shrink-0" onClick={() => { setEmojiOpen((o) => !o); setRepliesOpen(false); setQuickOpen(false); }} aria-label="Emoji" aria-expanded={emojiOpen}>
             <Smile />
           </Button>
           <Button onClick={send} disabled={(!text.trim() && !file) || sending || disabled} aria-label={sending ? "Sending" : "Send"} className="h-11 max-lg:w-11 max-lg:px-0">

@@ -155,6 +155,19 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "Seeing who does what",
         body: ["Analytics shows each chatter's messages, active hours, sales and typical reply time, grouped by the accounts they work on."],
       },
+      {
+        heading: "Working a chat together",
+        body: [
+          "Team notes: the notebook button at the top of a chat opens private notes. Each note shows who wrote it and when. Tap a teammate's name under the note to mention them; they get a notice in their inbox. Fans never see notes.",
+          "Hand over: in the same place you can give the chat to a teammate with a note about where things stand. A chatter can hand over a chat that is theirs or nobody's; the owner can hand over any chat.",
+          "Someone else is typing: if a teammate types in the chat you have open, a warning shows above the message box so the fan does not get two answers.",
+          "Snooze: in the three dots menu on a chat, pick a time. The chat leaves your list and comes back on top when the time is up. It is only a reminder for you. It never sends anything.",
+          "Unread is per person: opening a chat clears the unread badge for you only. Your teammates keep theirs until they open it.",
+          "Online and typing: a green dot means Telegram says the fan is online right now, and the chat header shows when the fan is typing. Starflow only shows what Telegram already tells your account, and fans who hide their status never show as online. Starflow never shows the fan that you are typing.",
+          "Fan details: the fan panel has your agency's own fields, starting with Birthday. The owner can add more, and filters can use them.",
+          "On a phone: swipe a chat left to archive it and right to mark it unread. The plus button next to the message box has locked media, tip request, scripts and files.",
+        ],
+      },
     ],
   },
   {

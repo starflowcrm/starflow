@@ -442,10 +442,24 @@ export interface InboxFilter extends InboxCategory {
   mine: boolean;
   can_edit: boolean;
 }
+export interface FanFieldDef { id: number; name: string; kind: "text" | "date" | "number" }
+export interface TeamMember { role: "agency" | "chatter"; id: number; name: string; account_ids: number[] | null }
+export interface ThreadNote {
+  id: number; kind: "note" | "handoff"; text: string; mentions: { role: string; id: number; name: string }[];
+  author_role: string; author_id: number; author_name: string; created_at: string | null;
+}
+export interface SpendItem { id: number; kind: string; stars: number; usd: number; at: string | null; item: string }
+export interface FanInsights {
+  timeline: SpendItem[]; purchases: number; bought: number; tips: number; average_stars: number; average_usd: number;
+  biggest: SpendItem | null;
+  not_bought: { message_id: number; kind: string; stars: number; sent_at: string | null; item: string }[];
+  fields: FanFieldDef[]; values: Record<string, string>;
+}
 export interface InboxSetup {
   categories: InboxCategory[];
   filters: InboxFilter[];
-  counts: { all: number; unread: number; categories: Record<string, number>; filters: Record<string, number> };
+  counts: { all: number; unread: number; snoozed?: number; categories: Record<string, number>; filters: Record<string, number> };
+  fields?: FanFieldDef[];
   colors: string[];
   icons: string[];
 }
@@ -482,4 +496,23 @@ export const inboxApi = {
   duplicateFilter: (id: number) => request(`/inbox/filters/${id}/duplicate`, { method: "POST" }),
   reorderFilters: (ids: number[]) => request("/inbox/filters/reorder", { method: "POST", body: JSON.stringify({ ids }) }),
   deleteFilter: (id: number) => request(`/inbox/filters/${id}`, { method: "DELETE" }),
+};
+
+/** Teamwork on a chat. None of these send anything to a fan. */
+export const teamworkApi = {
+  team: (): Promise<TeamMember[]> => request("/inbox/team"),
+  notes: (id: number): Promise<ThreadNote[]> => request(`/inbox/chats/${id}/notes`),
+  addNote: (id: number, text: string, mentions: { role: string; id: number }[]): Promise<ThreadNote> =>
+    request(`/inbox/chats/${id}/notes`, { method: "POST", body: JSON.stringify({ text, mentions }) }),
+  deleteNote: (id: number, noteId: number) => request(`/inbox/chats/${id}/notes/${noteId}`, { method: "DELETE" }),
+  handoff: (id: number, chatterId: number, note: string) =>
+    request(`/inbox/chats/${id}/handoff`, { method: "POST", body: JSON.stringify({ chatter_id: chatterId, note }) }),
+  snooze: (id: number, until: string | null) =>
+    request(`/inbox/chats/${id}/snooze`, { method: "POST", body: JSON.stringify({ until }) }),
+  insights: (id: number): Promise<FanInsights> => request(`/inbox/chats/${id}/insights`),
+  setFields: (id: number, values: Record<string, string>) =>
+    request(`/inbox/chats/${id}/fields`, { method: "PATCH", body: JSON.stringify({ values }) }),
+  addField: (name: string, kind: string): Promise<FanFieldDef> =>
+    request("/inbox/fields", { method: "POST", body: JSON.stringify({ name, kind }) }),
+  deleteField: (id: number) => request(`/inbox/fields/${id}`, { method: "DELETE" }),
 };

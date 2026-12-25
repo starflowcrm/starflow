@@ -104,6 +104,19 @@ export const HELP_PAGES: HelpPage[] = [
         ],
       },
       {
+        heading: "Tip look: choosing how a tip request looks",
+        body: ["A tip look is a ready-made design for the tip request: the picture, the wording, the line the fan taps and the emoji. Open Settings, then Tip look, to see every look the way the fan sees it."],
+        steps: [
+          "Default for the whole agency: the look every creator account uses, and the one new accounts start on.",
+          "Per creator account: give one creator a different look. Leave it on Follow the agency default to inherit.",
+          "The Request a tip sheet opens on the default of that account. A chatter can pick another look for one send, unless the owner turns on Lock the look for chatters.",
+          "Make my own: start from any look, change the wording, the default amount, the menu amounts, and upload your own card or thank-you picture (JPG or PNG). Save it for every account or for one creator only.",
+          "Each look says what it needs. For example the Unlock box needs the bot connected and allowed to reply, and the fan must have written in the last 24 hours. The Invoice card needs inline mode on for the bot.",
+          "If an account cannot send the chosen look, Starflow sends the Clean line instead and tells you why in plain words. The fan still gets a working tip request.",
+          "A pinned tip request uses the same look. Analytics will show which look was used for each tip.",
+        ],
+      },
+      {
         heading: "Good to know",
         body: [
           "Files in the vault are stored on Starflow's server. Keep your own originals as well; the vault is a working copy, not your only backup.",

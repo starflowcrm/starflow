@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -67,6 +68,10 @@ export default function SettingsPage() {
         {!profile && !message && <Loading />}
         {profile && (
           <>
+            <Link href="/settings/tip-look" className={`${card} block space-y-1 transition-colors hover:bg-accent/40`}>
+              <span className="block font-semibold">Tip look</span>
+              <span className="block text-sm text-muted-foreground">Choose how a tip request looks to the fan: pick from the gallery, set the default for each creator account, or make your own.</span>
+            </Link>
             <form
               className={card}
               onSubmit={(e) => {

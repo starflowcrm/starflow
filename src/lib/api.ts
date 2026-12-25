@@ -249,7 +249,7 @@ export const messagesApi = {
   /** Ask the fan for Stars with no media attached. */
   /** style is how the request looks to the fan: line, image, card, menu (uses amounts), unlock or invoice. */
   sendTipRequest: (conversationId: number, starCount: number, note: string, pin = false,
-    look: { style?: string; amounts?: number[]; card?: string } = {}) =>
+    look: { style?: string; amounts?: number[]; card?: string; template?: string } = {}) =>
     request("/messages/send-tip-request", {
       method: "POST",
       body: JSON.stringify({ conversation_id: conversationId, star_count: starCount, note, pin, ...look }),
@@ -258,6 +258,44 @@ export const messagesApi = {
   pinTip: (messageId: number) => request(`/messages/${messageId}/pin`, { method: "POST" }),
   unpinTip: (messageId: number) => request(`/messages/${messageId}/unpin`, { method: "POST" }),
   pinnedTip: (conversationId: number) => request(`/messages/pinned-tip/${conversationId}`),
+};
+
+/** One tip look: how a tip request appears to the fan. Built-in ones have builtin true, your own have an id. */
+export interface TipTemplate {
+  key: string; id?: number; name: string; style: "line" | "image" | "menu" | "unlock" | "invoice"; look: string; base?: string;
+  note: string; emoji: string; stars: number; amounts: number[]; tap: string; card: string; thanks: string;
+  builtin: boolean; account_id: number | null; card_image?: string | null; thanks_image?: string | null; needs: string[];
+}
+export interface TipLookAccount { id: number; name: string; own: string | null; default: string; bot: boolean; connected: boolean; can_reply: boolean | null }
+export interface TipLooks {
+  templates: TipTemplate[]; agency_default: string; locked: boolean; can_edit: boolean; accounts: TipLookAccount[];
+  account_id?: number; default?: string; can_switch?: boolean;
+}
+export interface TipTemplateInput { name: string; base: string; note: string; tap: string; emoji: string; stars: number; amounts: number[]; account_id: number | null }
+
+// Tip looks: the template gallery, the defaults and your own templates
+export const tipTemplatesApi = {
+  list: (conversationId?: number): Promise<TipLooks> =>
+    request(`/tip-templates${conversationId ? `?conversation_id=${conversationId}` : ""}`),
+  setDefaults: (data: { agency_default?: string; locked?: boolean; account_id?: number; account_default?: string }) =>
+    request("/tip-templates/defaults", { method: "PUT", body: JSON.stringify(data) }),
+  create: (data: TipTemplateInput): Promise<TipTemplate> => request("/tip-templates", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: TipTemplateInput): Promise<TipTemplate> =>
+    request(`/tip-templates/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => request(`/tip-templates/${id}`, { method: "DELETE" }),
+  uploadImage: (id: number, which: "card" | "thanks", file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return requestForm(`/tip-templates/${id}/image/${which}`, form);
+  },
+  removeImage: (id: number, which: "card" | "thanks") => request(`/tip-templates/${id}/image/${which}`, { method: "DELETE" }),
+  /** An uploaded picture as a local object URL. The caller revokes it. */
+  imageUrl: async (path: string): Promise<string> => {
+    const token = getToken();
+    const res = await send(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("This picture is no longer available");
+    return URL.createObjectURL(await res.blob());
+  },
 };
 
 // Saved replies

@@ -258,6 +258,18 @@ export function MessageThread({
     if (loading) nearBottom.current = true;
   }, [loading]);
 
+  // The room for the thread changes when the reply box grows or the phone keyboard
+  // opens. A reader who is at the newest message stays there.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (nearBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <ScrollArea ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-x-hidden overscroll-contain px-3 py-4 md:px-6">
       <div className="mx-auto max-w-3xl">

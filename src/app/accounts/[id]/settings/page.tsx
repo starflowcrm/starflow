@@ -5,7 +5,7 @@ import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, EmptyState, Notice } from "@/components/ui/states";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,30 +32,42 @@ interface BotConnection {
   checked_at: string | null;
 }
 
+interface BotSaved {
+  has_bot_token: boolean;
+  bot_token_preview: string | null;
+  business_connection_id: string | null;
+  connection?: BotConnection;
+}
+
 export default function AccountSettingsPage() {
   const router = useRouter();
   const params = useParams();
   const accountId = Number(params.id);
-  const [account, setAccount] = useState<Account | null>(null);
-  const [loading, setLoading] = useState(true);
+  // What was saved the last time this sign-in looked: the page opens from it at once
+  const [opened] = useState(() => ({
+    account: (accountsApi.list.last() as Account[] | undefined)?.find((a) => a.id === accountId),
+    bot: botTokenApi.saved.last(accountId) as BotSaved | undefined,
+  }));
+  const [account, setAccount] = useState<Account | null>(opened.account ?? null);
+  const [loading, setLoading] = useState(!(opened.account && opened.bot));
 
-  const [proxyHost, setProxyHost] = useState("");
-  const [proxyPort, setProxyPort] = useState("");
-  const [proxyUsername, setProxyUsername] = useState("");
+  const [proxyHost, setProxyHost] = useState(opened.account?.proxy_host || "");
+  const [proxyPort, setProxyPort] = useState(opened.account?.proxy_port ? String(opened.account.proxy_port) : "");
+  const [proxyUsername, setProxyUsername] = useState(opened.account?.proxy_username || "");
   const [proxyPassword, setProxyPassword] = useState("");
   const [proxySaving, setProxySaving] = useState(false);
   const [proxySuccess, setProxySuccess] = useState("");
   const [proxyError, setProxyError] = useState("");
-  const [hasProxyPassword, setHasProxyPassword] = useState(false);
+  const [hasProxyPassword, setHasProxyPassword] = useState(!!opened.account?.has_proxy_password);
   const [confirmClear, setConfirmClear] = useState(false);
   const [loadError, setLoadError] = useState("");
 
-  const [hasBotToken, setHasBotToken] = useState(false);
-  const [botTokenPreview, setBotTokenPreview] = useState<string | null>(null);
+  const [hasBotToken, setHasBotToken] = useState(!!opened.bot?.has_bot_token);
+  const [botTokenPreview, setBotTokenPreview] = useState<string | null>(opened.bot?.bot_token_preview ?? null);
   const [botToken, setBotToken] = useState("");
-  const [connection, setConnection] = useState<BotConnection | null>(null);
+  const [connection, setConnection] = useState<BotConnection | null>(opened.bot?.connection ?? null);
   const [checking, setChecking] = useState(false);
-  const [businessConnectionId, setBusinessConnectionId] = useState("");
+  const [businessConnectionId, setBusinessConnectionId] = useState(opened.bot?.business_connection_id || "");
   const [botSaving, setBotSaving] = useState(false);
   const [botError, setBotError] = useState("");
   const [botSuccess, setBotSuccess] = useState("");
@@ -65,25 +77,41 @@ export default function AccountSettingsPage() {
     if (!auth?.token) { router.replace("/login"); return; }
     if (auth.role !== "agency") { router.replace("/inbox"); return; }
 
+    let alive = true;
+    // A quiet refresh must not overwrite what is being typed: a field only follows the server while it still shows the saved value
+    const follow = (was: string, now: string) => (cur: string) => (cur === was ? now : cur);
+    const was = opened.account;
+
+    // Saved data: answers at once, nothing is asked of Telegram
     Promise.all([
       accountsApi.list().then((accounts: Account[]) => {
         const found = accounts.find((a: Account) => a.id === accountId);
-        if (found) {
+        if (found && alive) {
           setAccount(found);
-          setProxyHost(found.proxy_host || "");
-          setProxyPort(found.proxy_port ? String(found.proxy_port) : "");
-          setProxyUsername(found.proxy_username || "");
+          setProxyHost(follow(was?.proxy_host || "", found.proxy_host || ""));
+          setProxyPort(follow(was?.proxy_port ? String(was.proxy_port) : "", found.proxy_port ? String(found.proxy_port) : ""));
+          setProxyUsername(follow(was?.proxy_username || "", found.proxy_username || ""));
           setHasProxyPassword(!!found.has_proxy_password);
         }
       }),
-      botTokenApi.get(accountId).then((data: { has_bot_token: boolean; bot_token_preview: string | null; business_connection_id: string | null; connection?: BotConnection }) => {
-        setConnection(data.connection ?? null);
+      botTokenApi.saved(accountId).then((data: BotSaved) => {
+        if (!alive) return;
         setHasBotToken(data.has_bot_token);
         setBotTokenPreview(data.bot_token_preview);
-        setBusinessConnectionId(data.business_connection_id || "");
+        setBusinessConnectionId(follow(opened.bot?.business_connection_id || "", data.business_connection_id || ""));
+        // The live check below may already have answered: it knows better
+        setConnection((cur) => cur ?? data.connection ?? null);
       }).catch((err) => setBotError(errorMessage(err, "Could not load bot settings"))),
-    ]).catch((err) => setLoadError(errorMessage(err, "Could not load this account"))).finally(() => setLoading(false));
-  }, [router, accountId]);
+    ]).catch((err) => setLoadError(errorMessage(err, "Could not load this account"))).finally(() => { if (alive) setLoading(false); });
+
+    // The live check asks Telegram, which takes a moment: it runs behind the page and fills in its own part
+    setChecking(true);
+    botTokenApi.get(accountId)
+      .then((data: BotSaved) => { if (alive) setConnection(data.connection ?? null); })
+      .catch((err) => { if (alive) setBotError(errorMessage(err, "Could not check the bot. Try again.")); })
+      .finally(() => { if (alive) setChecking(false); });
+    return () => { alive = false; };
+  }, [router, accountId, opened]);
 
   const handleSaveProxy = async () => {
     setProxySuccess(""); setProxyError("");
@@ -147,7 +175,7 @@ export default function AccountSettingsPage() {
   };
 
   const back = { href: `/accounts/${accountId}`, label: "Account" };
-  if (loading) return <AppShell title="Settings" back={back}><Loading /></AppShell>;
+  if (loading) return <AppShell title="Settings" back={back}><CardsSkeleton className="max-w-2xl" /></AppShell>;
 
   if (!account) {
     return (
@@ -170,6 +198,7 @@ export default function AccountSettingsPage() {
           </div>
 
           {hasBotToken && botTokenPreview && <Notice tone="success">Bot connected: {botTokenPreview}</Notice>}
+          {hasBotToken && checking && <p role="status" data-bot-checking className="text-xs text-muted-foreground">Checking bot...</p>}
           {hasBotToken && connection && connection.status !== "no_bot" && (
             <div data-bot-state={connection.status} className="space-y-3">
               <Notice tone={connection.status === "ready" ? "success" : connection.status === "unknown" ? "info" : "error"}>

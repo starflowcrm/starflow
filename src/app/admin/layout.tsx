@@ -22,14 +22,15 @@ const navItems = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [checkedPath, setCheckedPath] = useState<string | null>(null);
+  // Checked once, then every admin page change draws at once (the check still runs on each one)
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     if (pathname === "/admin/login") return;
     if (!hasAdminToken()) {
       router.replace("/admin/login");
     } else {
-      setCheckedPath(pathname);
+      setChecked(true);
     }
   }, [pathname, router]);
 
@@ -72,7 +73,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-8 md:py-8">
-          {checkedPath === pathname ? children : <Loading />}
+          {checked ? children : <Loading />}
         </main>
       </div>
       <TabBar items={items} label="Admin" />

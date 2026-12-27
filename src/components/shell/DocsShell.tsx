@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell, shellDrawn } from "@/components/shell/AppShell";
 import { buttonVariants } from "@/components/ui/button";
 import { getAuthData } from "@/lib/api";
 
 /** Help pages: inside the app when signed in, a plain public page otherwise. */
 export function DocsShell({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
-  const [signedIn, setSignedIn] = useState(false);
+  // Coming from inside the app the answer is known at once, so the public page does not flash first
+  const [signedIn, setSignedIn] = useState(() => shellDrawn() && !!getAuthData()?.token);
   useEffect(() => setSignedIn(!!getAuthData()?.token), []);
 
   if (signedIn) return <AppShell title={title} description={description}>{children}</AppShell>;

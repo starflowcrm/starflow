@@ -42,6 +42,8 @@ import { cn } from "@/lib/utils";
 // menu is there from the first frame. Only the very first paint after a full
 // load waits (it has to match what the server sent), and shows no menu until then.
 let shellReady = false;
+/** True once the app has drawn in this tab, so the sign-in can be read at once (help pages) */
+export const shellDrawn = () => shellReady;
 
 function useNavItems(role: AuthData["role"] | undefined) {
   const pathname = usePathname();

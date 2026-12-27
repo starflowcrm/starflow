@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronRight, Circle } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { buttonVariants } from "@/components/ui/button";
-import { Loading, Notice } from "@/components/ui/states";
+import { ListSkeleton, Notice } from "@/components/ui/states";
 import { errorMessage, getAuthData, onboardingApi } from "@/lib/api";
 
 interface Onboarding {
@@ -17,21 +17,22 @@ interface Onboarding {
 
 export default function WelcomePage() {
   const router = useRouter();
-  const [data, setData] = useState<Onboarding | null>(null);
+  // Opens with the steps as they were last time; the fresh ones load behind them
+  const [data, setData] = useState<Onboarding | null>(() => onboardingApi.get.last() ?? null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
     if (auth.role !== "agency") { router.replace("/inbox"); return; }
-    onboardingApi.get().then(setData).catch((err) => setError(errorMessage(err, "Could not load your setup steps")));
+    onboardingApi.get().then((r) => { setData(r); setError(""); }).catch((err) => setError(errorMessage(err, "Could not load your setup steps")));
   }, [router]);
 
   return (
     <AppShell title="Get started" description={data?.kind === "solo" ? "Four short steps and you are selling from your own inbox." : "Five steps to a working agency inbox."}>
       <div className="mx-auto max-w-2xl space-y-4">
         {error && <Notice>{error}</Notice>}
-        {!data && !error && <Loading />}
+        {!data && !error && <ListSkeleton rows={5} />}
         {data && (
           <>
             <div className="rounded-xl border bg-card p-4">

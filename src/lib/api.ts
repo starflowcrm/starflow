@@ -613,7 +613,7 @@ export const recoveryApi = {
   verifyEmail: (token: string) => request("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
 };
 
-export const onboardingApi = { get: () => request("/onboarding") };
+export const onboardingApi = { get: kept("/onboarding") };
 export const ledgerApi = { get: (limit = 20, offset = 0) => request(`/billing/ledger${qs({ limit, offset })}`) };
 
 // Inbox list: categories, filters, pins. Organizing only, nothing here sends a message.

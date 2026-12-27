@@ -252,7 +252,7 @@ export default function TeamsPageView() {
           <section className="rounded-xl border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1 basis-60">
-                <h2 className="font-semibold">Commission owed</h2>
+                <h2 className="font-semibold">Pay for the period</h2>
                 <p className="text-sm text-muted-foreground">
                   A sale counts for the chatter who sent the message that was paid. Refunded sales are left out. One Star is counted as ${pay?.range.usd_per_star ?? 0.013}.
                 </p>
@@ -263,6 +263,28 @@ export default function TeamsPageView() {
               <p className="py-4 text-muted-foreground">No chatters yet. <Link href="/chatters" className="text-brand underline underline-offset-2">Add your first chatter</Link></p>
             ) : (
               <>
+                <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="col-span-2 rounded-xl border bg-background p-3 sm:col-span-1 md:p-4">
+                    <p className="text-sm text-muted-foreground">Commission owed</p>
+                    <p className="mt-1 text-2xl font-semibold tabular-nums text-success md:text-3xl">{money(pay.total.commission)}</p>
+                    <p className="text-sm text-muted-foreground">to {pay.chatters.filter((c) => c.commission > 0).length} of {pay.chatters.length} chatters</p>
+                  </div>
+                  <div className="min-w-0 rounded-xl border bg-background p-3 md:p-4">
+                    <p className="text-sm text-muted-foreground">Sold by chatters</p>
+                    <p className="mt-1 break-words text-2xl font-semibold tabular-nums md:text-3xl">{money(pay.total.usd)}</p>
+                    <p className="text-sm text-muted-foreground">{pay.total.stars.toLocaleString()} Stars, {pay.total.sales.toLocaleString()} {pay.total.sales === 1 ? "sale" : "sales"}</p>
+                  </div>
+                  {pay.earned && (
+                    <div className="min-w-0 rounded-xl border bg-background p-3 md:p-4">
+                      <p className="text-sm text-muted-foreground">Agency earned in total</p>
+                      <p className="mt-1 break-words text-2xl font-semibold tabular-nums md:text-3xl">{money(pay.earned.usd)}</p>
+                      <p className="text-sm text-muted-foreground">{pay.earned.stars.toLocaleString()} Stars, {pay.earned.sales.toLocaleString()} {pay.earned.sales === 1 ? "sale" : "sales"}</p>
+                    </div>
+                  )}
+                </div>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  Commission is worked out with the rates as they are set now. Starflow keeps no history of rates, so changing a rate also changes what past dates show.
+                </p>
                 <PayTable pay={pay} onRate={(id) => setRateFor(data.chatters.find((c) => c.id === id) ?? null)} />
                 {pay.teams.some((t) => t.commission_mode === "group") && (
                   <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
@@ -279,7 +301,7 @@ export default function TeamsPageView() {
                   </ul>
                 )}
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Commission is worked out with the rates as they are set now. Starflow keeps no history of rates, so changing a rate also changes what past dates show. A shared pot is split only among the team members who are turned on. Shown for {pay.range.from} to {pay.range.to} ({pay.range.timezone} time). Sales from menus, games and channels have no sender and earn no commission.
+                  A shared pot is split only among the team members who are turned on. Shown for {pay.range.from} to {pay.range.to} ({pay.range.timezone} time). Sales from menus, games and channels have no sender and earn no commission{pay.earned ? "; they are part of Agency earned in total, the same number as Earned on Analytics" : ""}.
                 </p>
               </>
             )}

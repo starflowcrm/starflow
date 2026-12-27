@@ -837,7 +837,10 @@ export interface PayTeam {
   sharing?: number;
   sales: number; stars: number; usd: number; pot: number | null; share: number | null; commission: number;
 }
-export interface PaySummary { range: PayRange; chatters: PayRow[]; teams: PayTeam[]; total: { sales: number; stars: number; usd: number; commission: number } }
+export interface PaySummary {
+  range: PayRange; chatters: PayRow[]; teams: PayTeam[]; total: { sales: number; stars: number; usd: number; commission: number };
+  earned?: { sales: number; stars: number; usd: number };   // the whole agency in the period, sales with no sender included
+}
 export interface MyPay {
   range: PayRange; name: string; sales: number; stars: number; usd: number; buyers: number; average_stars: number; previous_stars: number;
   rate: number; rate_from: PayRow["rate_from"]; commission: number;

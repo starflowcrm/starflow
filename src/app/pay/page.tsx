@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { newestOnly } from "@/lib/guard";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/shell/AppShell";
 import { PeriodPicker, periodOf, type Period } from "@/components/PeriodPicker";
+import { Button } from "@/components/ui/button";
 import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { errorMessage, getAuthData, payApi, type MyPay } from "@/lib/api";
 
@@ -96,6 +98,7 @@ export default function MyPayPage() {
   const turn = useRef(newestOnly()).current;
   // True while the numbers on screen still belong to the question before
   const [waiting, setWaiting] = useState(false);
+  const [detail, setDetail] = useState(false);
   const load = useCallback(async () => {
     const mine = turn();
     setWaiting(true);
@@ -124,25 +127,40 @@ export default function MyPayPage() {
       {error && <Notice onRetry={load} className="mb-4">{error}</Notice>}
       {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
         <div className={cn("space-y-4 transition-opacity", waiting && "opacity-60")} aria-busy={waiting}>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Figure strong label="Commission earned" value={money(data.commission)} hint={data.rate_from === "group" ? "your share of the team pot" : data.rate_from === "none" ? "no rate set yet" : `at ${pct(data.rate)}`} />
-            <Figure label="You sold" value={`${data.stars.toLocaleString()} Stars`}
-              hint={`worth ${money(data.usd)}${change == null ? "" : ` · ${change >= 0 ? "up" : "down"} ${Math.abs(change)}% on the period before`}`} />
-            <Figure label="Sales" value={data.sales.toLocaleString()} hint={`${data.buyers.toLocaleString()} ${data.buyers === 1 ? "fan" : "fans"} bought`} />
-            <Figure label="Average sale" value={`${data.average_stars.toLocaleString()} Stars`} hint={data.team ? `Team: ${data.team.name}` : undefined} />
+          <div className="rounded-xl border bg-card p-5 md:p-6">
+            <p className="text-sm text-muted-foreground">Commission earned</p>
+            <p className="mt-1 text-4xl font-semibold tabular-nums text-success md:text-5xl">{money(data.commission)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {data.rate_from === "group" ? "your share of the team pot" : data.rate_from === "none" ? "no rate set yet" : `at ${pct(data.rate)}`}
+              {`, from ${data.sales.toLocaleString()} ${data.sales === 1 ? "sale" : "sales"} worth ${money(data.usd)}`}
+            </p>
           </div>
           <p className="text-sm text-muted-foreground">
             {howPaid(data)} A sale is yours when a fan pays for a message you sent. Refunded sales are left out. One Star is counted as ${data.range.usd_per_star}.
             This is a running figure for {data.range.from} to {data.range.to}; your agency settles the payment itself.
           </p>
 
-          <Card title="Stars you sold each day"><Days days={data.days} /></Card>
+          <Button variant="secondary" className="max-md:w-full" onClick={() => setDetail((v) => !v)} aria-expanded={detail}>
+            {detail ? "Hide detail" : "More detail"}<ChevronDown className={cn("transition-transform", detail && "rotate-180")} />
+          </Button>
+          {detail && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Figure label="You sold" value={`${data.stars.toLocaleString()} Stars`}
+                  hint={`worth ${money(data.usd)}${change == null ? "" : ` · ${change >= 0 ? "up" : "down"} ${Math.abs(change)}% on the period before`}`} />
+                <Figure label="Sales" value={data.sales.toLocaleString()} hint={`${data.buyers.toLocaleString()} ${data.buyers === 1 ? "fan" : "fans"} bought`} />
+                <Figure label="Average sale" value={`${data.average_stars.toLocaleString()} Stars`} hint={data.team ? `Team: ${data.team.name}` : undefined} />
+              </div>
 
-          {data.sales > 0 && (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Card title="By account"><Split rows={data.accounts} /></Card>
-              <Card title="By kind of sale"><Split rows={data.types.map((t) => ({ name: t.type, sales: t.sales, stars: t.stars }))} /></Card>
-            </div>
+              <Card title="Stars you sold each day"><Days days={data.days} /></Card>
+
+              {data.sales > 0 && (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <Card title="By account"><Split rows={data.accounts} /></Card>
+                  <Card title="By kind of sale"><Split rows={data.types.map((t) => ({ name: t.type, sales: t.sales, stars: t.stars }))} /></Card>
+                </div>
+              )}
+            </>
           )}
 
           <Card title="Your latest sales">
@@ -162,7 +180,7 @@ export default function MyPayPage() {
           </Card>
 
           <p className="text-sm text-muted-foreground">
-            For response times, offers and more, see <Link href="/analytics" className="text-brand underline underline-offset-2">Analytics</Link>.
+            For reply times, offers and more, see <Link href="/analytics" className="text-brand underline underline-offset-2">Analytics</Link>.
           </p>
         </div>
       )}

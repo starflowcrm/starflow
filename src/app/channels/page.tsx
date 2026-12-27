@@ -1,12 +1,13 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Megaphone, MessageSquare, Pin, Plus, RefreshCw, Star, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { saveThenClose } from "@/lib/guard";
+import { aboutUsd, starRate } from "@/lib/shown";
 import { useBusy } from "@/lib/useBusy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,9 +21,9 @@ import {
   type StarsOf, type SubscriptionLink,
 } from "@/lib/api";
 
-const USD_PER_STAR = 0.013;
+// Dollars per Star as the server counts them: it comes with the list of channels
+const Rate = createContext(starRate(undefined));
 const stars = (n: number | null | undefined) => (n == null ? "?" : n.toLocaleString());
-const usd = (n: number | null | undefined) => (n == null ? "" : `about $${(n * USD_PER_STAR).toFixed(2)}`);
 const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "");
 
 function Card({ title, hint, children, action }: { title: string; hint?: string; children: React.ReactNode; action?: React.ReactNode }) {
@@ -41,6 +42,7 @@ function Card({ title, hint, children, action }: { title: string; hint?: string;
 }
 
 function BalanceRow({ name, where, s, extra }: { name: string; where: string; s: StarsOf; extra?: string }) {
+  const rate = useContext(Rate);
   return (
     <li className="flex items-center gap-3 py-2.5">
       <div className="min-w-0 flex-1">
@@ -50,7 +52,7 @@ function BalanceRow({ name, where, s, extra }: { name: string; where: string; s:
       {!s.error && (
         <div className="text-right">
           <p className="font-semibold text-success">{stars(s.balance)} Stars</p>
-          <p className="text-sm text-muted-foreground">{usd(s.balance)}</p>
+          <p className="text-sm text-muted-foreground">{aboutUsd(s.balance, rate)}</p>
         </div>
       )}
     </li>
@@ -172,6 +174,7 @@ function People({ rows, empty }: { rows: ChannelPerson[]; empty: string }) {
 }
 
 function Composer({ chat, paidAllowed, onSent }: { chat: ManagedChat; paidAllowed: boolean; onSent: () => void }) {
+  const rate = useContext(Rate);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<"post" | "paid" | "poll">("post");
   const [picked, setPicked] = useState<number[]>([]);
@@ -238,7 +241,7 @@ function Composer({ chat, paidAllowed, onSent }: { chat: ManagedChat; paidAllowe
           <div>
             <Label htmlFor="price">Price in Stars</Label>
             <Input id="price" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
-            <p className="mt-1 text-sm text-muted-foreground">{usd(Number(price) || 0)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{aboutUsd(Number(price) || 0, rate)}</p>
           </div>
         )}
         <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Pin it to the top</label>
@@ -301,6 +304,7 @@ function PostRow({ chat, p, reload }: { chat: ManagedChat; p: ChannelPost; reloa
 }
 
 function Links({ chat }: { chat: ManagedChat }) {
+  const rate = useContext(Rate);
   const [links, setLinks] = useState<SubscriptionLink[] | null>(() => channelsApi.links.last(chat.id)?.links ?? null);
   const [price, setPrice] = useState("500");
   const [title, setTitle] = useState("");
@@ -340,7 +344,7 @@ function Links({ chat }: { chat: ManagedChat }) {
         <Input aria-label="Stars every 30 days" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
         <Button variant="outline" disabled={busy} onClick={create}>{busy ? "Creating..." : "Create link"}</Button>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">{stars(Number(price) || 0)} Stars every 30 days, {usd(Number(price) || 0)}. Between 1 and 10,000.</p>
+      <p className="mt-1 text-sm text-muted-foreground">{stars(Number(price) || 0)} Stars every 30 days, {aboutUsd(Number(price) || 0, rate)}. Between 1 and 10,000.</p>
       <ConfirmDialog open={!!revoking} title={`Switch off "${revoking?.title || "Subscription"}"?`} description="Nobody new can join through this link after that. Starflow cannot switch it back on: you would make a new link." confirmLabel="Switch off"
         onConfirm={async () => { if (revoking) { await channelsApi.revokeLink(chat.id, revoking.link); setError(""); load(); } }} onClose={() => setRevoking(null)} />
     </Card>
@@ -444,6 +448,7 @@ function Channels() {
   const fromList = useRef(false);
   // Member counts sit next to Star balances here, so the list follows the money rule too (lib/cache.ts)
   const [chats, setChats] = useState<ManagedChat[] | null>(() => channelsApi.list.last()?.channels ?? null);
+  const [rate, setRate] = useState(() => starRate(channelsApi.list.last()?.usd_per_star));
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   // Owners only: nothing on this page is asked for until the role is known.
@@ -452,7 +457,7 @@ function Channels() {
   // Runs again when a channel is opened or closed, so the list is fresh on the way back
   const load = useCallback(() => {
     setError("");
-    channelsApi.list().then((r) => setChats(r.channels)).catch((err) => {
+    channelsApi.list().then((r) => { setChats(r.channels); setRate((known) => starRate(r.usd_per_star, known)); }).catch((err) => {
       // No fresh list: old rows are not left on screen (an open channel stays open)
       if (!openId) setChats(null);
       setError(errorMessage(err, "Could not load channels"));
@@ -473,6 +478,7 @@ function Channels() {
 
   return (
     <AppShell title="Channels" description={ABOUT}>
+      <Rate.Provider value={rate}>
       {!allowed || (openId && !chats && !error) ? <CardsSkeleton /> : open ? <Detail key={open.id} chat={open} onBack={toList} onRemoved={() => { fromList.current = false; router.replace("/channels"); }} /> : (
         <div className="space-y-4">
           <Balances />
@@ -500,6 +506,7 @@ function Channels() {
           <AddDialog open={adding} onClose={() => setAdding(false)} onAdded={load} />
         </div>
       )}
+      </Rate.Provider>
     </AppShell>
   );
 }

@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { BarChart3, ChevronRight, Images, Settings } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, ListSkeleton } from "@/components/ui/states";
+import { EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import { Badge } from "@/components/ui/badge";
-import { getAuthData, accountsApi } from "@/lib/api";
+import { getAuthData, accountsApi, errorMessage } from "@/lib/api";
+import { faceOf } from "@/lib/shown";
 
 interface Account {
   id: number;
@@ -25,20 +26,28 @@ export default function AccountDashboard() {
   // Opens with what the accounts list showed last time; the fresh list loads behind it
   const [account, setAccount] = useState<Account | null>(() => (accountsApi.list.last() ?? []).find((a: Account) => a.id === accountId) ?? null);
   const [loading, setLoading] = useState(() => accountsApi.list.last() === undefined);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => {
+    setError("");
+    setLoading(true);
+    accountsApi.list().then((accounts: Account[]) => {
+      setAccount(accounts.find((a: Account) => a.id === accountId) ?? null);
+    }).catch((err) => setError(errorMessage(err, "Could not load this account"))).finally(() => setLoading(false));
+  }, [accountId]);
 
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
     if (auth.role !== "agency") { router.replace("/inbox"); return; }
-
-    accountsApi.list().then((accounts: Account[]) => {
-      setAccount(accounts.find((a: Account) => a.id === accountId) ?? null);
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  }, [router, accountId]);
+    load();
+  }, [router, load]);
 
   const back = { href: "/accounts", label: "Accounts" };
-  if (loading) return <AppShell title="Account" back={back}><ListSkeleton /></AppShell>;
+  // A list that could not load is not "Account not found" (lib/shown.ts)
+  const face = faceOf({ found: !!account, loading, error });
+  if (face === "loading") return <AppShell title="Account" back={back}><ListSkeleton /></AppShell>;
+  if (face === "error") return <AppShell title="Account" back={back}><Notice onRetry={load}>{error}</Notice></AppShell>;
 
   if (!account) {
     return (
@@ -51,7 +60,7 @@ export default function AccountDashboard() {
   const sections = [
     { href: `/accounts/${accountId}/vault`, icon: Images, title: "Vault", desc: "Photos and videos ready to send" },
     { href: `/accounts/${accountId}/settings`, icon: Settings, title: "Settings", desc: "Bot for locked media, proxy" },
-    { href: `/analytics?account=${accountId}`, icon: BarChart3, title: "Analytics", desc: "Coming soon" },
+    { href: `/analytics?account=${accountId}`, icon: BarChart3, title: "Analytics", desc: "Sales and messages on this account" },
   ];
 
   return (

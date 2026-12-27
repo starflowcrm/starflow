@@ -757,7 +757,7 @@ export interface ChannelPerson { user_id: number; name: string; date?: string; s
 export interface NewChannelPost { text: string; vault_item_ids: number[]; stars: number | null; poll: { question: string; options: string[]; multiple: boolean } | null; pin: boolean }
 
 export const channelsApi = {
-  list: kept<{ channels: ManagedChat[] }>("/channels"),
+  list: kept<{ channels: ManagedChat[]; usd_per_star?: number }>("/channels"),
   candidates: (accountId: number): Promise<{ chats: ChatCandidate[] }> => request(`/channels/candidates?account_id=${accountId}`),
   add: (accountId: number, tgId: number): Promise<ManagedChat> => post("/channels", { account_id: accountId, tg_id: tgId }),
   remove: (id: number) => request(`/channels/${id}`, { method: "DELETE" }),

@@ -10,7 +10,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { CardsSkeleton, Notice } from "@/components/ui/states";
-import { clearAuth, errorMessage, getAuthData, setAuthData, settingsApi } from "@/lib/api";
+import { analyticsApi, clearAuth, errorMessage, getAuthData, setAuthData, settingsApi } from "@/lib/api";
 import { toast } from "@/lib/save";
 
 interface Profile {
@@ -20,6 +20,14 @@ interface Profile {
 interface AuditRow { id: number; actor_role: string; actor_name: string | null; action: string; detail: string; created_at: string | null }
 
 const card = "rounded-xl border bg-card p-4 md:p-6 space-y-4";
+
+function timezones(): string[] {
+  try {
+    return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone");
+  } catch {
+    return ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Manila"];
+  }
+}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -35,6 +43,8 @@ export default function SettingsPage() {
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
+  // Agency-wide choices for the numbers (they used to sit among the Analytics filters). Owner only.
+  const [numbers, setNumbers] = useState<{ timezone: string; chatters_see_all: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -69,6 +79,16 @@ export default function SettingsPage() {
   };
 
   const isAgency = profile?.role === "agency";
+  useEffect(() => {
+    if (!isAgency) return;
+    analyticsApi.meta().then((m: { timezone: string; chatters_see_all: boolean }) => setNumbers({ timezone: m.timezone, chatters_see_all: m.chatters_see_all }))
+      .catch(() => setNumbers(null));
+  }, [isAgency]);
+  const saveNumbers = (change: { timezone?: string; chatters_see_all?: boolean }, done: string) => run(async () => {
+    await analyticsApi.saveSettings(change);
+    setNumbers((n) => (n ? { ...n, ...change } : n));
+    return done;
+  });
 
   return (
     <AppShell title="Settings" description="Your name, password and sign-ins.">
@@ -159,6 +179,28 @@ export default function SettingsPage() {
 
             {isAgency && (
               <>
+                {numbers && (
+                  <section className={card} id="numbers">
+                    <h2 className="text-lg font-semibold">Numbers and reports</h2>
+                    <p className="text-muted-foreground">These two choices apply to the whole agency, for everyone who signs in.</p>
+                    <div className="space-y-2">
+                      <Label htmlFor="timezone">Timezone</Label>
+                      <Select id="timezone" className="md:max-w-sm" value={numbers.timezone} disabled={busy}
+                        onChange={(e) => saveNumbers({ timezone: e.target.value }, "Timezone saved")}>
+                        {Array.from(new Set([numbers.timezone, ...timezones()])).map((z) => <option key={z} value={z}>{z}</option>)}
+                      </Select>
+                      <p className="text-sm text-muted-foreground">Days and hours in Analytics, Teams and pay and shared reports are counted in this timezone.</p>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="flex min-h-11 items-center gap-2">
+                        <input type="checkbox" className="h-5 w-5 accent-[hsl(var(--primary))]" checked={numbers.chatters_see_all} disabled={busy}
+                          onChange={(e) => saveNumbers({ chatters_see_all: e.target.checked }, e.target.checked ? "Chatters now see everyone's numbers" : "Chatters now see only their own numbers")} />
+                        Chatters can see everyone&apos;s numbers
+                      </label>
+                      <p className="text-sm text-muted-foreground">Off: each chatter sees only their own numbers. On: chatters see everyone&apos;s numbers on the accounts they work. Payout report and Account health stay with you either way.</p>
+                    </div>
+                  </section>
+                )}
                 <section className={card}>
                   <h2 className="text-lg font-semibold">Activity log</h2>
                   <p className="text-muted-foreground">Who added or removed chatters, changed prices, connected or removed accounts.</p>

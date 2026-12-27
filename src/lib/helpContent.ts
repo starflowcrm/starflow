@@ -198,10 +198,10 @@ export const HELP_PAGES: HelpPage[] = [
         body: ["The plan covers Starflow and one Telegram account, with a smaller monthly amount for each extra account. The Billing page always shows the current prices and your own monthly total."],
       },
       {
-        heading: "Credits and commission",
+        heading: "Credits and the Starflow fee",
         body: [
-          "Starflow takes a small commission on each paid unlock. It is taken from your credit balance, not from your card, so you top the balance up in advance.",
-          "The Billing page lists every top-up and every commission line, and warns you when the balance runs low.",
+          "Starflow takes a small fee on each paid unlock, the Starflow fee. It is taken from your credit balance, not from your card, so you top the balance up in advance. Commission, on the other hand, always means what you pay your chatters.",
+          "The Billing page lists every top-up and every Starflow fee, and warns you when the balance runs low.",
         ],
       },
       {
@@ -522,7 +522,8 @@ export const HELP_PAGES: HelpPage[] = [
       {
         heading: "How to read the page",
         body: [
-          "Analytics is split into sections: Overview, Revenue, Tips, Vault items, Offers and pricing, Scripts, Chatters, Fans, Conversations, Channels, Games and menu, Account health and the Payout report.",
+          "Analytics opens on five tabs: Overview, Chatters, Earnings, Payout report and Fans. Tips, Vault items, Offers and pricing, Scripts, Conversations, Channels, Games and menu and Account health open with More.",
+          "Overview starts with four numbers, each with the change from the period before: Earned, Sales, Fans who paid and Average sale. Under them are earnings per day and the top accounts and chatters. Every other number is one tap away under More detail.",
           "Every number has an (i) next to it. Tap it to see what the number is, how it is counted and why it matters. The Analytics glossary in this help center lists all of them.",
           "Stars are shown with a dollar estimate. The rate is written under the filters. Telegram's real payout can differ.",
         ],
@@ -530,9 +531,9 @@ export const HELP_PAGES: HelpPage[] = [
       {
         heading: "Filters",
         body: [
-          "Pick a period or your own dates, and compare with the period before. Narrow by account, person, team, fan category, private chats or channels, sale type, or one of your saved inbox filters.",
+          "Pick a period or your own dates; every number shows the change from the period before. Narrow by account and by person or team. Fan category, private chats or channels, sale type and your saved inbox filters open with More filters.",
           "A saved inbox filter keeps the fans that match it today. Sales with no chat behind them (menu, game and channel sales) are left out while a person, category or saved filter is on.",
-          "Days and hours follow your timezone. The owner picks it in the filters. Hours use today's clock offset, so around a daylight saving change an hour can sit one column off.",
+          "Days and hours follow your timezone. The owner picks it in Settings, under Numbers and reports. Hours use today's clock offset, so around a daylight saving change an hour can sit one column off.",
         ],
       },
       {
@@ -549,7 +550,7 @@ export const HELP_PAGES: HelpPage[] = [
         body: [
           "In the Chatters section the owner can give each chatter a team name. The Teams table adds each team's numbers up, and the Team filter narrows every section to one team.",
           "Compare two people puts any two people from the leaderboard side by side.",
-          "Chatters see only their own numbers. The owner can switch on \"Chatters can see everyone's numbers\" in the filters. The Payout report and Account health stay owner only.",
+          "Chatters see only their own numbers. The owner can switch on \"Chatters can see everyone's numbers\" in Settings, under Numbers and reports. The Payout report and Account health stay owner only.",
         ],
       },
       {

@@ -7,13 +7,15 @@ import { cn } from "@/lib/utils";
 
 export interface Metric { label: string; what: string; how: string; why: string; since: string }
 export type Metrics = Record<string, Metric>;
-export interface Card { m: string; value: number | string | null; fmt: string; prev?: number | null; usd?: number | null; sub?: string }
-export interface Chart { type: "line" | "bars" | "heat"; title: string; m: string; fmt?: string; x?: string[]; values: number[] | number[][]; rows?: string[] }
+// more: the server marks what the page folds under "More detail". usd_first: dollars large, Stars small.
+export interface Card { m: string; value: number | string | null; fmt: string; prev?: number | null; usd?: number | null; sub?: string; more?: boolean; usd_first?: boolean }
+export interface Chart { type: "line" | "bars" | "heat"; title: string; m: string; fmt?: string; x?: string[]; values: number[] | number[][]; rows?: string[]; more?: boolean }
 export interface Col { k: string; label: string; fmt: string; m: string }
 export type Row = Record<string, number | string | null>;
-export interface Table { key: string; title: string; m: string; empty: string; cols: Col[]; rows: Row[] }
+export interface Table { key: string; title: string; m: string; empty: string; cols: Col[]; rows: Row[]; more?: boolean }
+export interface TopList { key: string; title: string; link: string; rows: { name: string; stars: number; usd: number; sales: number; prev: number }[] }
 export interface SectionData {
-  key: string; title: string; cards: Card[]; charts: Chart[]; tables: Table[]; notes: string[];
+  key: string; title: string; cards: Card[]; charts: Chart[]; tables: Table[]; notes: string[]; top?: TopList[];
   scope: { from: string; to: string; timezone: string; usd_per_star: number; previous: { from: string; to: string; until?: string | null } };
 }
 
@@ -83,20 +85,61 @@ function Change({ now, prev }: { now: number; prev: number }) {
   );
 }
 
-export function Cards({ cards, metrics, compare, onInfo }: { cards: Card[]; metrics: Metrics; compare: boolean; onInfo: (id: string) => void }) {
+/** lead: the headline row of a page, four across on a wide screen and two on a phone, with larger numbers. */
+export function Cards({ cards, metrics, compare, onInfo, lead }: { cards: Card[]; metrics: Metrics; compare: boolean; onInfo: (id: string) => void; lead?: boolean }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-      {cards.map((c) => (
-        <div key={c.m} className="min-w-0 rounded-xl border bg-card p-3 md:p-4">
-          <div className="flex items-center justify-between gap-1">
-            <span className="min-w-0 text-xs text-muted-foreground md:text-sm">{metrics[c.m]?.label ?? c.m}</span>
-            <InfoButton id={c.m} metrics={metrics} onOpen={onInfo} />
+    <div className={cn("grid grid-cols-2 gap-3", lead ? "lg:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5")}>
+      {cards.map((c) => {
+        const dollars = c.usd_first && typeof c.usd === "number";
+        return (
+          <div key={c.m} className="min-w-0 rounded-xl border bg-card p-3 md:p-4">
+            <div className="flex items-center justify-between gap-1">
+              <span className="min-w-0 text-xs text-muted-foreground md:text-sm">{metrics[c.m]?.label ?? c.m}</span>
+              <InfoButton id={c.m} metrics={metrics} onOpen={onInfo} />
+            </div>
+            <div className={cn("mt-1 break-words font-semibold tabular-nums", lead ? "text-2xl md:text-3xl" : "text-xl md:text-2xl")}>
+              {dollars ? show(c.usd, "usd") : show(c.value, c.fmt)}
+            </div>
+            {dollars && <div className="text-sm text-muted-foreground">{show(c.value, c.fmt)}</div>}
+            {!dollars && typeof c.usd === "number" && <div className="text-sm text-success">{show(c.usd, "usd")}</div>}
+            {c.sub && <div className="text-xs text-muted-foreground">{c.sub}</div>}
+            {compare && typeof c.value === "number" && typeof c.prev === "number" && <Change now={c.value} prev={c.prev} />}
           </div>
-          <div className="mt-1 break-words text-xl font-semibold tabular-nums md:text-2xl">{show(c.value, c.fmt)}</div>
-          {typeof c.usd === "number" && <div className="text-sm text-success">{show(c.usd, "usd")}</div>}
-          {c.sub && <div className="text-xs text-muted-foreground">{c.sub}</div>}
-          {compare && typeof c.value === "number" && typeof c.prev === "number" && <Change now={c.value} prev={c.prev} />}
-        </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Two short lists under the chart: who earned the most, with the change from the period before. */
+export function TopLists({ lists, onAll }: { lists: TopList[]; onAll: (section: string) => void }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {lists.map((l) => (
+        <section key={l.key} className="min-w-0 rounded-xl border bg-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">{l.title}</h2>
+            <button type="button" onClick={() => onAll(l.link)} aria-label={`${l.title}: see all`}
+              className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-brand underline-offset-2 hover:underline print:hidden">All</button>
+          </div>
+          {l.rows.length === 0 ? <p className="text-sm text-muted-foreground">Nothing sold in this period yet.</p> : (
+            <ol className="divide-y">
+              {l.rows.map((r, i) => (
+                <li key={`${r.name}-${i}`} className="flex items-center justify-between gap-3 py-2">
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="w-4 shrink-0 text-sm tabular-nums text-muted-foreground">{i + 1}</span>
+                    <span className="min-w-0 truncate">{r.name}</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-medium tabular-nums">{show(r.usd, "usd")}</span>
+                    <span className="block text-xs tabular-nums text-muted-foreground">{show(r.stars, "stars")}</span>
+                    <Change now={r.stars} prev={r.prev} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       ))}
     </div>
   );
@@ -155,13 +198,13 @@ function HeatChart({ chart }: { chart: Chart }) {
   );
 }
 
-/** Swipe sideways on phones, a grid on wider screens. */
-export function Charts({ charts, metrics, onInfo }: { charts: Chart[]; metrics: Metrics; onInfo: (id: string) => void }) {
+/** Swipe sideways on phones, a grid on wider screens. wide: each chart takes the full width (the one chart on Overview). */
+export function Charts({ charts, metrics, onInfo, wide }: { charts: Chart[]; metrics: Metrics; onInfo: (id: string) => void; wide?: boolean }) {
   if (!charts.length) return null;
   return (
-    <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 xl:grid-cols-3 print:grid print:grid-cols-2">
+    <div className={wide ? "grid gap-3" : "-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 xl:grid-cols-3 print:grid print:grid-cols-2"}>
       {charts.map((c) => (
-        <figure key={c.title} className="w-[86%] shrink-0 snap-center rounded-xl border bg-card p-4 md:w-auto">
+        <figure key={c.title} className={cn("rounded-xl border bg-card p-4", wide ? "min-w-0" : "w-[86%] shrink-0 snap-center md:w-auto")}>
           <figcaption className="mb-3 flex items-center justify-between gap-2 text-sm font-medium">
             {c.title}<InfoButton id={c.m} metrics={metrics} onOpen={onInfo} />
           </figcaption>

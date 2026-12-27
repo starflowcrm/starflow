@@ -32,10 +32,16 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SideNav, TabBar, tabClass, type NavItem } from "@/components/shell/NavLinks";
 import { InstallHint } from "@/components/shell/InstallHint";
-import { clearAuth, getAuthData, getImpersonation, type AuthData } from "@/lib/api";
+import { accountsApi, clearAuth, getAuthData, getImpersonation, type AuthData } from "@/lib/api";
 import { disablePush } from "@/lib/push";
 import { starflowWS, type WSStatus } from "@/lib/ws";
 import { cn } from "@/lib/utils";
+
+// Every page renders its own shell, so the shell mounts again on each page change.
+// Once the app is running the sign-in is read as the shell mounts, so the right
+// menu is there from the first frame. Only the very first paint after a full
+// load waits (it has to match what the server sent), and shows no menu until then.
+let shellReady = false;
 
 function useNavItems(role: AuthData["role"] | undefined) {
   const pathname = usePathname();
@@ -47,11 +53,15 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const inbox = item("/inbox", "Inbox", MessageCircle);
   const help = item("/docs", "Help", HelpCircle);
   const settings = item("/settings", "Settings", Settings);
-  const vault = item("/vault", "Vault", Images, inVault);
+  // With one account there is nothing to pick: go straight to its vault
+  const known: { id: number }[] | undefined = role ? accountsApi.list.last() : undefined;
+  const vault = item(known?.length === 1 ? `/accounts/${known[0].id}/vault` : "/vault", "Vault", Images, inVault);
   const scripts = item("/scripts", "Scripts", Zap);
   const sell = item("/sell", "Menus and games", Gift);
   const analytics = item("/analytics", "Analytics", BarChart3);
   const pay = item("/pay", "My pay", Wallet);
+  // Not known yet: no menu rather than the wrong one
+  if (!role) return { all: [], tabs: [], more: [] };
   if (role !== "agency") return { all: [inbox, vault, scripts, sell, pay, analytics, help, settings], tabs: [inbox, vault, scripts], more: [pay, sell, analytics, help, settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
@@ -157,12 +167,15 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const [auth, setAuth] = useState<AuthData | null>(null);
+  const [auth, setAuth] = useState<AuthData | null>(() => (shellReady ? getAuthData() : null));
   const [moreOpen, setMoreOpen] = useState(false);
   const nav = useNavItems(auth?.role);
   const frameRef = useKeyboardHeight(!!fill);
 
-  useEffect(() => setAuth(getAuthData()), []);
+  useEffect(() => {
+    shellReady = true;
+    setAuth(getAuthData());
+  }, []);
 
   const logout = async () => {
     // While still signed in: stop push to this device for this login

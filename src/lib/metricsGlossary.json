@@ -169,6 +169,13 @@
    "why": "Bigger asks or more asks?",
    "since": ""
   },
+  "offer_stars": {
+   "label": "Stars from offers sent",
+   "what": "What the offers sent in this period brought in.",
+   "how": "Counts the offers sent in the period, whenever the fan paid, with refunded payments taken off. Earned counts payments on the day they were made, so the two numbers can differ.",
+   "why": "Judge an offer by what it brought in, even when the fan paid later.",
+   "since": ""
+  },
   "unlock_rate": {
    "label": "Unlock rate",
    "what": "Share of locked media that was bought.",
@@ -333,7 +340,7 @@
   "unanswered": {
    "label": "Unanswered chats",
    "what": "Fans waiting right now.",
-   "how": "Chats where the fan wrote last. A live number, not tied to the period.",
+   "how": "Chats where the fan wrote last, archived chats left out. The same count on every page. A live number, not tied to the period.",
    "why": "Money waiting.",
    "since": ""
   },

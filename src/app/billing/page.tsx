@@ -340,7 +340,7 @@ export default function BillingPage() {
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums">${(status.credit_balance ?? 0).toFixed(2)}</p>
           </div>
           <p className="text-muted-foreground">
-            Credits pay the Starflow commission on paid media. A small fee comes off your balance each time a fan is charged.
+            Credits pay the Starflow fee on paid media. The fee comes off your balance each time a fan is charged.
           </p>
 
           {!topupClientSecret ? (
@@ -387,7 +387,7 @@ export default function BillingPage() {
           <ul className="space-y-2 text-muted-foreground">
             <li><span className="font-medium text-foreground">${status.base_price.toFixed(2)}/mo</span> covers the plan and 1 Telegram account.</li>
             <li><span className="font-medium text-foreground">${status.extra_account_price.toFixed(2)}/mo</span> for each extra Telegram account.</li>
-            <li><span className="font-medium text-foreground">{Number(((status.commission_rate ?? 0.05) * 100).toFixed(2))}% commission</span> comes off your credit balance on each paid media sale (Stars valued at about $0.013 each).</li>
+            <li><span className="font-medium text-foreground">{Number(((status.commission_rate ?? 0.05) * 100).toFixed(2))}% Starflow fee</span> comes off your credit balance on each paid media sale (Stars valued at about $0.013 each).</li>
             <li>Credits are prepaid, so top up your balance before sending paid media.</li>
           </ul>
         </section>

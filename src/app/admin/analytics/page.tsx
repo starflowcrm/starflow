@@ -11,14 +11,14 @@ import glossary from "@/lib/metricsGlossary.json";
 
 const metrics = glossary.metrics as Metrics;
 const SECTIONS = [
-  ["overview", "Overview"], ["revenue", "Revenue"], ["tips", "Tips"], ["vault", "Vault items"], ["pricing", "Offers and pricing"],
+  ["overview", "Overview"], ["revenue", "Earnings"], ["tips", "Tips"], ["vault", "Vault items"], ["pricing", "Offers and pricing"],
   ["scripts", "Scripts"], ["chatters", "Chatters"], ["fans", "Fans"], ["conversations", "Conversations"], ["channels", "Channels"],
   ["selling", "Games and menu"], ["health", "Account health"], ["report", "Payout report"],
 ];
 const COLS = [
   { k: "name", label: "Agency", fmt: "text", m: "" }, { k: "accounts", label: "Accounts", fmt: "int", m: "" },
   { k: "stars", label: "Stars", fmt: "stars", m: "revenue" }, { k: "usd", label: "About", fmt: "usd", m: "usd" },
-  { k: "sales", label: "Sales", fmt: "int", m: "sales" }, { k: "paying_fans", label: "Paying fans", fmt: "int", m: "paying_fans" },
+  { k: "sales", label: "Sales", fmt: "int", m: "sales" }, { k: "paying_fans", label: "Fans who paid", fmt: "int", m: "paying_fans" },
   { k: "messages_in", label: "Messages in", fmt: "int", m: "messages_in" }, { k: "messages_sent", label: "Messages sent", fmt: "int", m: "messages_sent" },
 ];
 

@@ -2,7 +2,7 @@
  "usd_per_star": 0.013,
  "metrics": {
   "revenue": {
-   "label": "Revenue",
+   "label": "Earned",
    "what": "Stars fans paid, after refunds.",
    "how": "Every recorded payment in the period, minus the ones refunded. Sales recorded before payments were tracked (legacy rows) are left out.",
    "why": "The top line: what the period earned.",
@@ -25,12 +25,12 @@
   "avg_sale": {
    "label": "Average sale",
    "what": "Typical size of one payment.",
-   "how": "Revenue divided by sales.",
+   "how": "Earned divided by sales.",
    "why": "Tells you if growth comes from more sales or bigger ones.",
    "since": ""
   },
   "paying_fans": {
-   "label": "Paying fans",
+   "label": "Fans who paid",
    "what": "Fans who paid at least once in the period.",
    "how": "Distinct fans with a sale that was not refunded.",
    "why": "A few whales or a wide base? This says which.",
@@ -51,44 +51,44 @@
    "since": ""
   },
   "conversion": {
-   "label": "Conversion",
-   "what": "Share of chatting fans who have ever bought.",
+   "label": "Writers who have ever bought",
+   "what": "Share of fans who wrote in the period and have ever bought.",
    "how": "Fans who wrote in the period and have at least one sale at any time, divided by fans who wrote in the period.",
    "why": "How well chats turn into buyers.",
    "since": ""
   },
   "rev_per_fan": {
-   "label": "Revenue per fan",
+   "label": "Earned per fan",
    "what": "Stars earned per fan who chatted.",
-   "how": "Revenue divided by fans who chatted.",
+   "how": "Earned divided by fans who chatted.",
    "why": "Value of one active fan.",
    "since": ""
   },
   "rev_per_chat": {
-   "label": "Revenue per chat",
+   "label": "Earned per chat",
    "what": "Stars earned per chat worked.",
-   "how": "Revenue divided by chats that had any message, in or out.",
+   "how": "Earned divided by chats that had any message, in or out.",
    "why": "Value of opening a chat.",
    "since": ""
   },
   "rev_per_message": {
-   "label": "Revenue per message sent",
+   "label": "Earned per message sent",
    "what": "Stars earned per outgoing message.",
-   "how": "Revenue divided by messages your team sent.",
+   "how": "Earned divided by messages your team sent.",
    "why": "Efficiency of the typing.",
    "since": ""
   },
   "best_day": {
    "label": "Best day",
-   "what": "The day with the most revenue.",
-   "how": "Revenue by day in your timezone.",
+   "what": "The day that earned the most.",
+   "how": "Earned by day in your timezone.",
    "why": "Find what happened that day and repeat it.",
    "since": ""
   },
   "best_hour": {
    "label": "Best hour",
-   "what": "The hour of day with the most revenue.",
-   "how": "Revenue by hour of day in your timezone, all days in the period added up.",
+   "what": "The hour of day that earned the most.",
+   "how": "Earned by hour of day in your timezone, all days in the period added up.",
    "why": "Staff the hours that pay.",
    "since": ""
   },
@@ -129,8 +129,8 @@
   },
   "split": {
    "label": "Creator and agency share",
-   "what": "How revenue divides when a split is set.",
-   "how": "Revenue of the account x the creator's percentage set on the account. Shown only where a percentage is set. Before Telegram's own fee.",
+   "what": "How the Stars earned divide when a split is set.",
+   "how": "Earned by the account x the creator's percentage set on the account. Shown only where a percentage is set. Before Telegram's own fee.",
    "why": "The basis for creator payouts.",
    "since": ""
   },
@@ -247,7 +247,7 @@
    "since": ""
   },
   "reply_time": {
-   "label": "Time to reply",
+   "label": "Fan answer time",
    "what": "How fast fans answer a script.",
    "how": "Median seconds from the send to the fan's reply.",
    "why": "Engagement.",
@@ -312,7 +312,7 @@
   "stars_per_hour": {
    "label": "Stars per active hour",
    "what": "Earnings per hour worked.",
-   "how": "Revenue credited to the person divided by their active hours.",
+   "how": "Stars credited to the person divided by their active hours.",
    "why": "Compare chatters fairly.",
    "since": ""
   },
@@ -324,14 +324,14 @@
    "since": ""
   },
   "response_time": {
-   "label": "Response time",
+   "label": "Reply time",
    "what": "How fast fans get an answer.",
-   "how": "From a fan's message to the next reply in the chat. Median, and the slow tail (9 in 10 replies are faster than this). Gaps over 24 hours are left out.",
+   "how": "From a fan's message to the next reply in the chat. Median, and the slowest 10% of replies (9 in 10 replies are faster than this). Gaps over 24 hours are left out.",
    "why": "Fans buy from fast repliers.",
    "since": ""
   },
   "first_response": {
-   "label": "First response time",
+   "label": "First reply time",
    "what": "How fast a new fan gets the first answer.",
    "how": "From the fan's message to the very first reply ever sent in that chat, median.",
    "why": "The first impression.",

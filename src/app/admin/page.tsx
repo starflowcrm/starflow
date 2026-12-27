@@ -68,7 +68,7 @@ export default function AdminDashboard() {
             { label: "Total agencies", value: stats.total_agencies },
             { label: "Active subscriptions", value: stats.active_subscriptions },
             { label: "Monthly revenue", value: usd(stats.mrr) },
-            { label: "Total commission", value: usd(stats.total_commission_earned) },
+            { label: "Starflow fees in total", value: usd(stats.total_commission_earned) },
           ]}
         />
       )}
@@ -85,7 +85,7 @@ export default function AdminDashboard() {
           <Stats
             items={[
               { label: "Sales volume, 90 days", value: usd(overview.sales_volume) },
-              { label: "Commission, 90 days", value: usd(overview.commission_revenue) },
+              { label: "Starflow fees, 90 days", value: usd(overview.commission_revenue) },
               { label: "Signups, 90 days", value: overview.signups_by_week.reduce((n: number, w: { count: number }) => n + w.count, 0) },
               { label: "Deletion requests", value: overview.deletion_requests },
             ]}
@@ -93,7 +93,7 @@ export default function AdminDashboard() {
           <div className="grid gap-3 lg:grid-cols-3">
             <SeriesChart title="Signups by week" points={overview.signups_by_week.map((w: { bucket: string; count: number }) => ({ bucket: w.bucket, value: w.count }))} />
             <SeriesChart title="Sales volume by week" format={usd} points={(overview.sales_series ?? []).map((w: { bucket: string; volume: number }) => ({ bucket: w.bucket, value: w.volume }))} />
-            <SeriesChart title="Commission by week" format={usd} points={(overview.sales_series ?? []).map((w: { bucket: string; commission: number }) => ({ bucket: w.bucket, value: w.commission }))} />
+            <SeriesChart title="Starflow fees by week" format={usd} points={(overview.sales_series ?? []).map((w: { bucket: string; commission: number }) => ({ bucket: w.bucket, value: w.commission }))} />
           </div>
           {!overview.mail_configured && (
             <Notice tone="info">Email sending is not set up. Password reset links wait under <Link href="/admin/reset-links" className="font-semibold underline">Links</Link>.</Notice>

@@ -143,7 +143,7 @@ export default function AgencyDetailPage() {
           items={[
             { label: "Credit balance", value: usd(agency.credit_balance) },
             { label: "Total sales", value: usd(agency.total_sales_usd) },
-            { label: "Total commission", value: usd(agency.total_commission_usd) },
+            { label: "Starflow fees in total", value: usd(agency.total_commission_usd) },
             { label: "Accounts", value: agency.account_count },
           ]}
         />
@@ -213,7 +213,7 @@ export default function AgencyDetailPage() {
                 { label: "Sale", primary: true, render: (s) => `#${s.id}` },
                 { label: "Stars", align: "right", render: (s) => s.star_count },
                 { label: "USD value", align: "right", render: (s) => usd(s.usd_value) },
-                { label: "Commission", align: "right", render: (s) => usd(s.commission_amount) },
+                { label: "Starflow fee", align: "right", render: (s) => usd(s.commission_amount) },
                 { label: "Date", align: "right", render: (s) => shortDate(s.created_at) },
               ]}
             />

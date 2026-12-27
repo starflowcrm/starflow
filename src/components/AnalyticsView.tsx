@@ -40,7 +40,7 @@ export const duration = (s: number | null | undefined) => {
 };
 
 const METRICS = [
-  { key: "revenue", label: "Revenue", format: money },
+  { key: "revenue", label: "Earned", format: money },
   { key: "sales", label: "Sales", format: String },
   { key: "messages_in", label: "Messages in", format: String },
   { key: "messages_out", label: "Messages out", format: String },
@@ -125,7 +125,7 @@ export function AccountsCompare({ summary }: { summary: Summary }) {
       empty="No accounts yet"
       columns={[
         { label: "Account", primary: true, render: (a) => a.name },
-        { label: "Revenue", align: "right", render: (a) => money(a.revenue) },
+        { label: "Earned", align: "right", render: (a) => money(a.revenue) },
         { label: "Sales", align: "right", render: (a) => a.sales },
         { label: "Locked media", align: "right", render: (a) => money(a.media_revenue ?? a.revenue) },
         { label: "Tips", align: "right", render: (a) => `${money(a.tip_revenue ?? 0)} (${a.tips ?? 0})` },
@@ -164,7 +164,7 @@ export function ChattersCompare({ stats }: { stats: ChatterStats }) {
               { label: "Messages sent", align: "right", render: (c) => c.messages_sent },
               { label: "Active hours", align: "right", render: (c) => c.active_hours },
               { label: "Sales", align: "right", render: (c) => c.sales },
-              { label: "Revenue", align: "right", render: (c) => money(c.revenue) },
+              { label: "Earned", align: "right", render: (c) => money(c.revenue) },
               { label: "Locked media", align: "right", render: (c) => money(c.media_revenue ?? c.revenue) },
               { label: "Tips", align: "right", render: (c) => `${money(c.tip_revenue ?? 0)} (${c.tips ?? 0})` },
               { label: "Typical reply time", align: "right", render: (c) => duration(c.median_response_seconds) },

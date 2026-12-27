@@ -24,7 +24,7 @@ interface Agency {
 const SORTS: Record<string, { label: string; value: (a: Agency) => number | string }> = {
   last_activity: { label: "Last activity", value: (a) => a.last_activity ?? "" },
   sales_volume: { label: "Sales volume", value: (a) => a.sales_volume },
-  commission: { label: "Commission", value: (a) => a.commission },
+  commission: { label: "Starflow fee", value: (a) => a.commission },
   accounts_connected: { label: "Connected accounts", value: (a) => a.accounts_connected },
   created_at: { label: "Newest signup", value: (a) => a.created_at ?? "" },
   credit_balance: { label: "Credit balance", value: (a) => a.credit_balance },
@@ -104,7 +104,7 @@ export default function AgenciesPage() {
             { label: "Accounts", align: "right", render: (a) => (a.accounts_dead ? `${a.accounts_connected} (${a.accounts_dead} dead)` : a.accounts_connected) },
             { label: "Chatters", align: "right", render: (a) => a.chatters },
             { label: "Sales volume", align: "right", render: (a) => usd(a.sales_volume) },
-            { label: "Commission", align: "right", render: (a) => usd(a.commission) },
+            { label: "Starflow fee", align: "right", render: (a) => usd(a.commission) },
             { label: "Credit", align: "right", render: (a) => usd(a.credit_balance) },
             { label: "Last activity", align: "right", render: (a) => shortDate(a.last_activity) },
           ]}

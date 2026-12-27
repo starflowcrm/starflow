@@ -65,7 +65,7 @@ export default function SalesPage() {
             items={[
               { label: "Sales", value: page.total },
               { label: "Volume", value: usd(page.total_usd) },
-              { label: "Commission", value: usd(page.total_commission) },
+              { label: "Starflow fee", value: usd(page.total_commission) },
               { label: "Stars", value: page.total_stars },
               { label: "Tips", value: `${usd(page.tip_usd ?? 0)} (${page.tips ?? 0})` },
             ]}
@@ -83,7 +83,7 @@ export default function SalesPage() {
               { label: "Kind", render: (s) => (s.kind === "tip" ? "Tip" : "Locked media") },
               { label: "Stars", align: "right", render: (s) => s.star_count },
               { label: "USD value", align: "right", render: (s) => usd(s.usd_value) },
-              { label: "Commission", align: "right", render: (s) => usd(s.commission_amount) },
+              { label: "Starflow fee", align: "right", render: (s) => usd(s.commission_amount) },
               { label: "Date", align: "right", render: (s) => shortDate(s.created_at) },
             ]}
           />

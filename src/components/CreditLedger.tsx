@@ -43,13 +43,13 @@ export function CreditLedger({ load, warn = true, refreshKey = 0 }: {
       )}
       <h3 className="font-semibold">Credit history</h3>
       {ledger.lines.length === 0 ? (
-        <p className="text-muted-foreground">No top-ups or commission yet.</p>
+        <p className="text-muted-foreground">No top-ups or Starflow fees yet.</p>
       ) : (
         <ul className="divide-y rounded-lg border">
           {ledger.lines.map((line) => (
             <li key={`${line.kind}-${line.id}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <div className="min-w-0">
-                <div className="font-medium">{line.kind === "topup" ? "Top-up" : "Commission on a sale"}</div>
+                <div className="font-medium">{line.kind === "topup" ? "Top-up" : "Starflow fee on a sale"}</div>
                 <div className="text-xs text-muted-foreground">
                   {line.created_at ? new Date(line.created_at).toLocaleString() : ""}
                   {line.kind === "commission" && line.sale_usd != null && `, sale of $${line.sale_usd.toFixed(2)}${line.stars ? ` (${line.stars} Stars)` : ""}`}

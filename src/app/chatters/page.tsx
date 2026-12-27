@@ -7,7 +7,7 @@ import { Check, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar } from "@/components/ui/avatar";
 import { PasswordInput } from "@/components/ui/password-input";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,9 +59,10 @@ interface Account {
 export default function ChattersPage() {
   const router = useRouter();
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
-  const [chatters, setChatters] = useState<Chatter[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Opens with what this page showed last time, then refreshes behind it
+  const [chatters, setChatters] = useState<Chatter[]>(() => chattersApi.list.last() ?? []);
+  const [accounts, setAccounts] = useState<Account[]>(() => (accountsApi.list.last() ?? []).filter((a: Account) => a.is_active !== false));
+  const [loading, setLoading] = useState(() => chattersApi.list.last() === undefined || accountsApi.list.last() === undefined);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -281,7 +282,7 @@ export default function ChattersPage() {
       {loadError && <Notice onRetry={loadData} className="mb-4">{loadError}</Notice>}
 
       {loading ? (
-        <Loading />
+        <ListSkeleton />
       ) : chatters.length === 0 ? (
         !loadError && (
           <EmptyState art="empty-team" title="No chatters yet" action={addButton}>

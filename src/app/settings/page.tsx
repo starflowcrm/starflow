@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/shell/AppShell";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
-import { Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { clearAuth, errorMessage, getAuthData, setAuthData, settingsApi } from "@/lib/api";
 
 interface Profile {
@@ -21,9 +21,11 @@ const card = "rounded-xl border bg-card p-4 md:p-6 space-y-4";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("agency");
+  // Opens with what this page showed last time, then refreshes behind it
+  const [profile, setProfile] = useState<Profile | null>(() => settingsApi.profile.last() ?? null);
+  const [name, setName] = useState<string>(() => settingsApi.profile.last()?.name ?? "");
+  const [kind, setKind] = useState<string>(() => settingsApi.profile.last()?.kind || "agency");
+  const shown = useRef<Profile | null>(profile);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
@@ -34,9 +36,12 @@ export default function SettingsPage() {
   const load = useCallback(async () => {
     try {
       const p: Profile = await settingsApi.profile();
+      const was = shown.current;
+      shown.current = p;
       setProfile(p);
-      setName(p.name);
-      setKind(p.kind || "agency");
+      // A quiet refresh must not overwrite what is being typed
+      setName((cur) => (!was || cur === was.name ? p.name : cur));
+      setKind((cur) => (!was || cur === (was.kind || "agency") ? p.kind || "agency" : cur));
     } catch (err) {
       setMessage({ tone: "error", text: errorMessage(err, "Could not load settings") });
     }
@@ -65,7 +70,7 @@ export default function SettingsPage() {
     <AppShell title="Settings" description="Your name, password and sign-ins.">
       <div className="mx-auto max-w-2xl space-y-5">
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
-        {!profile && !message && <Loading />}
+        {!profile && !message && <CardsSkeleton />}
         {profile && (
           <>
             <Link href="/settings/tip-look" className={`${card} block space-y-1 transition-colors hover:bg-accent/40`}>

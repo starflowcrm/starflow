@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { TipLookPreview, TipThanksPicture, lookProblem, STYLE_NAMES } from "@/components/TipLookPreview";
 import { errorMessage, getAuthData, tipTemplatesApi, type TipLooks, type TipTemplate } from "@/lib/api";
 
@@ -21,7 +21,8 @@ interface Draft {
 
 export default function TipLookPage() {
   const router = useRouter();
-  const [looks, setLooks] = useState<TipLooks | null>(null);
+  // Opens with what this page showed last time, then refreshes behind it
+  const [looks, setLooks] = useState<TipLooks | null>(() => tipTemplatesApi.list.last() ?? null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -93,7 +94,7 @@ export default function TipLookPage() {
     <AppShell title="Tip look" description="Choose how a tip request looks to the fan.">
       <div className="mx-auto max-w-5xl space-y-5">
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
-        {!looks && !message && <Loading />}
+        {!looks && !message && <CardsSkeleton />}
         {looks && (
           <>
             <section className={card}>

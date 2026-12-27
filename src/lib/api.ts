@@ -1,3 +1,5 @@
+import { emptyCache, forgetAfterSave, forgetAnswer, isMoney, keepAnswer, peekAnswer, startAnswer } from "./cache";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export interface AuthData {
@@ -45,6 +47,7 @@ export function openImpersonation(data: AuthData): boolean {
 
 export function endImpersonation() {
   sessionStorage.removeItem(IMPERSONATION_KEY);
+  emptyCache();
 }
 
 function getToken(): string | null {
@@ -60,15 +63,23 @@ export function setAuthData(data: AuthData) {
   endImpersonation();
   localStorage.setItem("starflow_token", data.token);
   localStorage.setItem("starflow_auth", JSON.stringify(data));
+  emptyCache();
 }
 
 export function clearAuth() {
+  emptyCache();
   if (getImpersonation()) {
     endImpersonation();
     return;
   }
   localStorage.removeItem("starflow_token");
   localStorage.removeItem("starflow_auth");
+}
+
+/** Who the kept pages belong to: one signed-in user in one agency. Null when signed out. */
+function cacheOwner(): string | null {
+  const auth = getAuthData();
+  return auth?.token ? `${auth.role}:${auth.user_id}:${auth.agency_id}` : null;
 }
 
 export function errorMessage(err: unknown, fallback: string): string {
@@ -113,6 +124,8 @@ async function request(path: string, options: RequestInit = {}) {
   // A 401 from login or signup means wrong details, not an expired session
   if (res.status === 401 && !path.startsWith("/auth/")) handleExpiredSession();
   if (!res.ok) throw new Error(await readError(res));
+  // A save can make what the pages last showed wrong, so those copies go
+  if ((options.method ?? "GET").toUpperCase() !== "GET") forgetAfterSave(path);
   return res.json();
 }
 
@@ -125,7 +138,37 @@ async function requestForm(path: string, formData: FormData) {
   });
   if (res.status === 401) handleExpiredSession();
   if (!res.ok) throw new Error(await readError(res));
+  forgetAfterSave(path);
   return res.json();
+}
+
+/**
+ * A read whose answer is kept, so the page can show it at once on the next
+ * visit while this runs again behind it. Kept per signed-in user and agency,
+ * in memory only (lib/cache.ts).
+ */
+async function read(path: string) {
+  const who = cacheOwner();
+  const ticket = startAnswer(who, path);
+  try {
+    const data = await request(path);
+    keepAnswer(who, ticket, path, data);
+    return data;
+  } catch (err) {
+    // Money is never left showing from an old copy once the fresh one failed
+    if (isMoney(path)) forgetAnswer(path);
+    throw err;
+  }
+}
+
+/** What this sign-in was last shown for a kept read, or undefined on a first visit. */
+function last<T>(path: string): T | undefined {
+  return peekAnswer<T>(cacheOwner(), path);
+}
+
+/** `api.list()` asks the server; `api.list.last()` is what it answered last time. */
+function kept<T = Awaited<ReturnType<typeof request>>>(path: string) {
+  return Object.assign((): Promise<T> => read(path), { last: () => last<T>(path) });
 }
 
 // Auth
@@ -138,7 +181,7 @@ export const authApi = {
 
 // Accounts
 export const accountsApi = {
-  list: () => request("/accounts/"),
+  list: kept("/accounts/"),
   startAuth: (phone: string) =>
     request("/accounts/start-auth", {
       method: "POST",
@@ -190,7 +233,7 @@ export const accountsApi = {
 
 // Chatters
 export const chattersApi = {
-  list: () => request("/chatters/"),
+  list: kept("/chatters/"),
   create: (data: { name: string; email: string; password: string }) =>
     request("/chatters/", { method: "POST", body: JSON.stringify(data) }),
   assign: (chatterId: number, accountIds: number[]) =>
@@ -283,8 +326,11 @@ export interface TipTemplateInput { name: string; base: string; note: string; ta
 
 // Tip looks: the template gallery, the defaults and your own templates
 export const tipTemplatesApi = {
-  list: (conversationId?: number): Promise<TipLooks> =>
-    request(`/tip-templates${conversationId ? `?conversation_id=${conversationId}` : ""}`),
+  list: Object.assign(
+    (conversationId?: number): Promise<TipLooks> =>
+      conversationId ? request(`/tip-templates?conversation_id=${conversationId}`) : read("/tip-templates"),
+    { last: () => last<TipLooks>("/tip-templates") }
+  ),
   setDefaults: (data: { agency_default?: string; locked?: boolean; account_id?: number; account_default?: string }) =>
     request("/tip-templates/defaults", { method: "PUT", body: JSON.stringify(data) }),
   create: (data: TipTemplateInput): Promise<TipTemplate> => request("/tip-templates", { method: "POST", body: JSON.stringify(data) }),
@@ -352,7 +398,7 @@ export type ScriptBody = Pick<Script, "kind" | "name" | "shortcut" | "folder" | 
 
 const post = (path: string, body: unknown = {}) => request(path, { method: "POST", body: JSON.stringify(body) });
 export const scriptsApi = {
-  library: (): Promise<ScriptLibrary> => request("/scripts/library"),
+  library: kept<ScriptLibrary>("/scripts/library"),
   create: (body: ScriptBody): Promise<Script> => post("/scripts", body),
   update: (id: number, body: ScriptBody): Promise<Script> => request(`/scripts/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   remove: (id: number) => request(`/scripts/${id}`, { method: "DELETE" }),
@@ -419,7 +465,7 @@ export const pushApi = {
 
 // Billing
 export const billingApi = {
-  status: () => request("/billing/status"),
+  status: kept("/billing/status"),
   createSubscription: () =>
     request("/billing/create-subscription", { method: "POST" }),
   topup: (amount: number) =>
@@ -435,6 +481,11 @@ export const billingApi = {
 export const botTokenApi = {
   get: (accountId?: number) =>
     request(accountId ? `/accounts/${accountId}/bot-token` : "/accounts/bot-token"),
+  /** What is saved, without asking Telegram, so it answers at once. Kept for the next visit. */
+  saved: Object.assign(
+    (accountId: number) => read(`/accounts/${accountId}/bot-token?check=false`),
+    { last: (accountId: number) => last<Awaited<ReturnType<typeof request>>>(`/accounts/${accountId}/bot-token?check=false`) }
+  ),
   update: (data: { bot_token?: string; business_connection_id?: string }, accountId?: number) =>
     request(accountId ? `/accounts/${accountId}/bot-token` : "/accounts/bot-token", {
       method: "PATCH",
@@ -492,7 +543,7 @@ export interface AnalyticsQuery {
 }
 
 export const settingsApi = {
-  profile: () => request("/settings/profile"),
+  profile: kept("/settings/profile"),
   updateProfile: (data: { name?: string; kind?: string }) =>
     request("/settings/profile", { method: "PATCH", body: JSON.stringify(data) }),
   changePassword: (current_password: string, new_password: string) =>

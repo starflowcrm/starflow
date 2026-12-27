@@ -7,7 +7,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { EmptyState, ListSkeleton, Loading, Notice } from "@/components/ui/states";
 import {
   errorMessage, getAuthData, scriptsApi, vaultApi,
   type FaqGroup, type Script, type ScriptBody, type ScriptLibrary, type ScriptNumbers, type ScriptStep, type ScriptVariant,
@@ -31,7 +31,8 @@ function toBody(s: Script): ScriptBody {
 
 export default function ScriptsPage() {
   const router = useRouter();
-  const [lib, setLib] = useState<ScriptLibrary | null>(null);
+  // Opens with what this page showed last time, then refreshes behind it
+  const [lib, setLib] = useState<ScriptLibrary | null>(() => scriptsApi.library.last() ?? null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("all");
   const [q, setQ] = useState("");
@@ -116,7 +117,7 @@ export default function ScriptsPage() {
       ) : undefined}
     >
       {error && <Notice className="mb-3" onRetry={load}>{error}</Notice>}
-      {!lib ? (!error && <Loading />) : (
+      {!lib ? (!error && <ListSkeleton rows={4} />) : (
         <>
           <div className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1" role="tablist" aria-label="Kinds of script">
             {TABS.filter(([t]) => t !== "finder" || canEdit).map(([t, label]) => (

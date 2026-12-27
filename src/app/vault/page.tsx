@@ -7,7 +7,7 @@ import { ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import { accountsApi, errorMessage, getAuthData } from "@/lib/api";
 
 interface Account {
@@ -20,7 +20,11 @@ interface Account {
 /** Every vault belongs to one account, so this page picks the account. */
 export default function VaultPickerPage() {
   const router = useRouter();
-  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  // Opens with the list this sign-in saw last time, then refreshes behind it
+  const [accounts, setAccounts] = useState<Account[] | null>(() => {
+    const kept: Account[] | undefined = accountsApi.list.last();
+    return kept && kept.length !== 1 ? kept : null;
+  });
   const [error, setError] = useState("");
   const [agency, setAgency] = useState(true);
 
@@ -39,6 +43,9 @@ export default function VaultPickerPage() {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
     setAgency(auth.role === "agency");
+    // One account: straight to its vault, without waiting for the list again
+    const kept: Account[] | undefined = accountsApi.list.last();
+    if (kept?.length === 1) router.replace(`/accounts/${kept[0].id}/vault`);
     load();
   }, [router, load]);
 
@@ -47,7 +54,7 @@ export default function VaultPickerPage() {
       {error ? (
         <Notice onRetry={load}>{error}</Notice>
       ) : !accounts ? (
-        <Loading />
+        <ListSkeleton />
       ) : accounts.length === 0 ? (
         <EmptyState
           art="empty-vault"

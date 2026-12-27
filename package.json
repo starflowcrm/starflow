@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/cache.test.mjs"
   },
   "dependencies": {
     "@stripe/react-stripe-js": "^6.0.0",

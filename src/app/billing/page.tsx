@@ -9,7 +9,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { getAuthData, billingApi, errorMessage } from "@/lib/api";
 import { loadStripe } from "@stripe/stripe-js";
@@ -115,8 +115,10 @@ export default function BillingPage() {
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
-  const [status, setStatus] = useState<BillingStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Money: last time's numbers show only while the fresh ones load. They are asked for again on
+  // every visit, and dropped after anything is saved anywhere (lib/cache.ts).
+  const [status, setStatus] = useState<BillingStatus | null>(() => billingApi.status.last() ?? null);
+  const [loading, setLoading] = useState(() => billingApi.status.last() === undefined);
   const [subClientSecret, setSubClientSecret] = useState<string | null>(null);
   const [topupClientSecret, setTopupClientSecret] = useState<string | null>(null);
   const [topupAmount, setTopupAmount] = useState("20");
@@ -146,6 +148,8 @@ export default function BillingPage() {
       setStatus(data);
       setLoadError("");
     } catch (e) {
+      // No fresh numbers: do not leave old ones on screen
+      setStatus(null);
       setLoadError(errorMessage(e, "Could not load billing"));
     } finally { setLoading(false); }
   }, []);
@@ -228,7 +232,7 @@ export default function BillingPage() {
     setStatus((prev) => prev ? { ...prev, subscription_status: result.status, cancel_at_period_end: result.cancel_at_period_end } : prev);
   };
 
-  if (loading) return <AppShell title="Billing"><Loading /></AppShell>;
+  if (loading) return <AppShell title="Billing"><CardsSkeleton className="max-w-2xl" /></AppShell>;
 
   const isActive = status?.subscription_status === "active";
   const hasPlan = isActive || status?.subscription_status === "trialing";

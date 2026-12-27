@@ -7,7 +7,7 @@ import { CheckCircle2, LayoutGrid, Loader2, Pencil, Plus, RefreshCw, Unplug } fr
 import { QRCodeSVG } from "qrcode.react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Avatar } from "@/components/ui/avatar";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,8 +45,9 @@ const firstTab = (): "qr" | "phone" =>
 export default function AccountsPage() {
   const router = useRouter();
   const [auth, setAuth] = useState<ReturnType<typeof getAuthData>>(null);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Opens with what this page showed last time, then refreshes behind it
+  const [accounts, setAccounts] = useState<Account[]>(() => accountsApi.list.last() ?? []);
+  const [loading, setLoading] = useState(() => accountsApi.list.last() === undefined);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<"qr" | "phone">("qr");
@@ -427,7 +428,7 @@ export default function AccountsPage() {
       {loadError && <Notice onRetry={loadAccounts} className="mb-4">{loadError}</Notice>}
 
       {loading ? (
-        <Loading />
+        <ListSkeleton />
       ) : accounts.length === 0 ? (
         !loadError && (
           <EmptyState art="empty-accounts" title="Connect your first account" action={connectButton}>

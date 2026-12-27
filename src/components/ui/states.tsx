@@ -83,3 +83,40 @@ export function EmptyState({
     </div>
   );
 }
+
+function Bone({ className }: { className?: string }) {
+  return <div className={cn("animate-pulse rounded-md bg-muted", className)} />;
+}
+
+/** First visit to a list page: rows in the shape of the list while it loads. */
+export function ListSkeleton({ rows = 3, className }: { rows?: number; className?: string }) {
+  return (
+    <div role="status" aria-label="Loading" data-loading className={cn("divide-y overflow-hidden rounded-xl border bg-card", className)}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 p-4">
+          <Bone className="h-10 w-10 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Bone className="h-4 w-2/5" />
+            <Bone className="h-3 w-3/5" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** First visit to a settings-style page: cards with a heading and a few fields. */
+export function CardsSkeleton({ cards = 2, className }: { cards?: number; className?: string }) {
+  return (
+    <div role="status" aria-label="Loading" data-loading className={cn("space-y-5", className)}>
+      {Array.from({ length: cards }, (_, i) => (
+        <div key={i} className="space-y-4 rounded-xl border bg-card p-4 md:p-6">
+          <Bone className="h-5 w-1/3" />
+          <Bone className="h-10 w-full" />
+          <Bone className="h-10 w-full" />
+          <Bone className="h-4 w-1/2" />
+        </div>
+      ))}
+    </div>
+  );
+}

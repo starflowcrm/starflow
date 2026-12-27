@@ -74,7 +74,8 @@ const STATUS_TEXT: Record<WSStatus, string> = {
   offline: "Offline, reconnecting...",
 };
 
-function ConnectionStatus({ className }: { className?: string }) {
+/** The live connection as a small dot, with words beside it unless compact. */
+export function ConnectionStatus({ className, compact }: { className?: string; compact?: boolean }) {
   const [status, setStatus] = useState<WSStatus>("connecting");
 
   useEffect(() => {
@@ -85,7 +86,7 @@ function ConnectionStatus({ className }: { className?: string }) {
   return (
     <span role="status" title={STATUS_TEXT[status]} className={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}>
       <span className={cn("h-2 w-2 shrink-0 rounded-full", status === "online" ? "bg-success" : "animate-pulse bg-primary")} />
-      <span className="max-lg:max-md:inline md:max-lg:sr-only">{STATUS_TEXT[status]}</span>
+      <span className={compact ? "sr-only" : "max-lg:max-md:inline md:max-lg:sr-only"}>{STATUS_TEXT[status]}</span>
     </span>
   );
 }

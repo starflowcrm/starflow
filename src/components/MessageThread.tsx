@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookmarkPlus, Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Pin, PinOff, Reply, Star } from "lucide-react";
+import { ArrowDown, BookmarkPlus, Check, CheckCheck, Copy, HandCoins, ImageIcon, Lock, Pin, PinOff, Reply, Star } from "lucide-react";
 import { MessageMedia, mediaLabel, type MediaInfo } from "@/components/MessageMedia";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -226,11 +226,22 @@ export function MessageThread({
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const previous = useRef<{ firstId?: number; lastId?: number; height: number }>({ height: 0 });
+  // Fan messages that came in below while the reader was scrolled up in the history
+  const [unseen, setUnseen] = useState(0);
+
+  const toNewest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    nearBottom.current = true;
+    setUnseen(0);
+  };
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    if (nearBottom.current) setUnseen(0);
     // Reaching the top brings in older messages without a tap
     if (el.scrollTop < 80 && hasOlder && !loadingOlder && !loading) onLoadOlder();
   };
@@ -247,7 +258,14 @@ export function MessageThread({
     if (before.lastId === undefined) {
       el.scrollTop = el.scrollHeight;
     } else if (last?.id !== before.lastId) {
-      if (nearBottom.current || last?.is_outgoing) el.scrollTop = el.scrollHeight;
+      if (nearBottom.current || last?.is_outgoing) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        // Reading further up: stay put and say that something new is below
+        const at = messages.findIndex((m) => m.id === before.lastId);
+        const fresh = at < 0 ? 0 : messages.slice(at + 1).filter((m) => !m.is_outgoing).length;
+        if (fresh) setUnseen((n) => n + fresh);
+      }
     } else if (first?.id !== before.firstId) {
       el.scrollTop += el.scrollHeight - before.height;
     }
@@ -271,6 +289,7 @@ export function MessageThread({
   }, []);
 
   return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
     <ScrollArea ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-x-hidden overscroll-contain px-3 py-4 md:px-6">
       <div className="mx-auto max-w-3xl">
         {loading && <Loading>Loading messages...</Loading>}
@@ -378,5 +397,12 @@ export function MessageThread({
         </div>
       )}
     </ScrollArea>
+    {unseen > 0 && (
+      <Button type="button" variant="outline" size="sm" onClick={toNewest} data-new-messages
+        className="absolute bottom-3 left-1/2 h-10 -translate-x-1/2 rounded-full bg-popover px-4 shadow-float">
+        <ArrowDown />{unseen === 1 ? "1 new message" : `${unseen} new messages`}
+      </Button>
+    )}
+    </div>
   );
 }

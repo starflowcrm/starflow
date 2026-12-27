@@ -35,11 +35,17 @@ export function ReplyBox({
   inject,
   onEmptied,
   draftRef,
+  initialText = "",
+  onDraft,
   onPreviewReply,
   replyingTo,
   onCancelReply,
   onTyping,
 }: {
+  /** What was half typed in this chat before the person looked at another one. */
+  initialText?: string;
+  /** The words in the box changed, so the page can keep them for this chat. Empty when sent or cleared. */
+  onDraft?: (text: string) => void;
   /** Called while the person types, so teammates in the same chat can be warned. Never reaches the fan. */
   onTyping?: () => void;
   onSend: (text: string) => Promise<void>;
@@ -63,8 +69,10 @@ export function ReplyBox({
   replyingTo?: string | null;
   onCancelReply?: () => void;
 }) {
-  const [text, setText] = useState("");
-  useEffect(() => { if (draftRef) draftRef.current = text; }, [draftRef, text]);
+  const [text, setText] = useState(initialText);
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
+  useEffect(() => { if (draftRef) draftRef.current = text; onDraftRef.current?.(text); }, [draftRef, text]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -111,8 +119,12 @@ export function ReplyBox({
 
   useEffect(() => { setHighlight(0); }, [slash]);
 
+  // Words handed over while this box is open. What was handed to an earlier chat's
+  // box is not for this one, so it must not replace this chat's own draft.
+  const seenInject = useRef(inject);
   useEffect(() => {
-    if (!inject) return;
+    if (!inject || inject === seenInject.current) return;
+    seenInject.current = inject;
     setText(inject.text);
     setTimeout(() => inputRef.current?.focus(), 0);
   }, [inject]);

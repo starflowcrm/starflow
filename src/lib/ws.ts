@@ -6,6 +6,8 @@ const MAX_RETRY_MS = 30000;
 // The server pings every 25s, so a longer silence means the link is dead
 const SILENCE_LIMIT_MS = 70000;
 const POLICY_VIOLATION = 1008;
+// Back on a tab that was hidden for longer than this: catch up without waiting for the link to notice
+const AWAY_LIMIT_MS = 30000;
 
 export type WSStatus = "connecting" | "online" | "offline";
 
@@ -17,6 +19,7 @@ class StarflowWS {
   private token: string | null = null;
   private attempts = 0;
   private wasOnline = false;
+  private hiddenAt = 0;
   status: WSStatus = "offline";
 
   connect(token: string) {
@@ -31,6 +34,7 @@ class StarflowWS {
     this.token = token;
     this.attempts = 0;
     window.addEventListener("online", this.retryNow);
+    document.addEventListener("visibilitychange", this.onVisibility);
     this.doConnect();
   }
 
@@ -140,6 +144,20 @@ class StarflowWS {
     }
   };
 
+  // Phones freeze a hidden tab, and the link can die without saying so. Coming back
+  // reconnects at once, or asks the page to catch up when the link still looks fine.
+  private onVisibility = () => {
+    if (document.hidden) {
+      this.hiddenAt = Date.now();
+      return;
+    }
+    const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+    this.hiddenAt = 0;
+    if (!this.token) return;
+    if (this.status !== "online") this.retryNow();
+    else if (away >= AWAY_LIMIT_MS) this.emit("reconnected", { type: "reconnected" });
+  };
+
   /** Tell the server something small, like "I am typing in this chat". Dropped when offline. */
   send(data: Record<string, unknown>) {
     if (this.ws?.readyState === WebSocket.OPEN && this.status === "online") {
@@ -159,6 +177,8 @@ class StarflowWS {
 
   disconnect() {
     window.removeEventListener("online", this.retryNow);
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    this.hiddenAt = 0;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

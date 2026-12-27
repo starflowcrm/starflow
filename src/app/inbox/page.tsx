@@ -7,7 +7,7 @@ import { AlertsDialog } from "@/components/AlertsDialog";
 import { setAppBadge } from "@/lib/push";
 import { Ban, Bell, BellOff, CheckCircle2, ChevronLeft, NotebookPen, RotateCcw, Search, UserRound, UsersRound, X } from "lucide-react";
 import { FilterDialog, ManageDialog, OrganizeDialog, ViewBar } from "@/components/InboxViews";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell, ConnectionStatus } from "@/components/shell/AppShell";
 import { Avatar, accountColor } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState, Loading, Notice } from "@/components/ui/states";
@@ -78,6 +78,23 @@ const QUICK_VIEWS: Record<string, InboxCondition[]> = {
   closed: [{ field: "status", op: "is", value: "closed" }],
 };
 const ROWS_STEP = 100;
+// A burst of live changes asks the server for the list once, this long after the first one
+const RELOAD_LIVE_MS = 1500;
+// The counts on the view chips: asked for a moment after something changes, and no more
+// often than the server recounts them
+const SETUP_SOON_MS = 2000;
+const SETUP_EVERY_MS = 20000;
+const DRAFTS_KEY = "starflow_drafts";
+
+/** The list's usual order, as the server sorts it: pinned first, then snoozes that came due, then newest. */
+function byNewest(a: Conversation, b: Conversation): number {
+  return (
+    Number(!!b.pinned) - Number(!!a.pinned) ||
+    Number(!!b.snooze_due) - Number(!!a.snooze_due) ||
+    (Date.parse(b.last_message_at ?? "") || 0) - (Date.parse(a.last_message_at ?? "") || 0) ||
+    b.id - a.id
+  );
+}
 
 interface SearchResults {
   conversations: Conversation[];
@@ -131,6 +148,13 @@ export default function InboxPage() {
   const [rowsLimit, setRowsLimit] = useState(ROWS_STEP);
   const [setup, setSetup] = useState<InboxSetup | null>(null);
   const [listTick, setListTick] = useState(0);
+  // Bumped by live changes: the list alone is asked for again, and the chips less often
+  const [rowsTick, setRowsTick] = useState(0);
+  const [setupTick, setSetupTick] = useState(0);
+  // The account, view and sort the rows on screen were loaded for
+  const [rowsKey, setRowsKey] = useState("");
+  // A short message when a swipe had to be undone
+  const [listNote, setListNote] = useState("");
   const [picked, setPicked] = useState<Set<number> | null>(null);
   const [organizing, setOrganizing] = useState<Conversation[] | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
@@ -165,6 +189,37 @@ export default function InboxPage() {
     kept.messages = change(kept.messages);
     if (selectedConvIdRef.current === convId) setMessages(kept.messages);
   }, []);
+  const listKey = `${selectedAccountId}|${view}|${sort}`;
+  const lastAskRef = useRef("");
+  const rowsBusyRef = useRef(false);
+  // What the live handlers need to know about the list, without subscribing again
+  const listRef = useRef<{ rows: Conversation[] | null; view: string; sort: string; account: number | null }>({ rows: null, view: "open", sort: "", account: null });
+  listRef.current = { rows, view, sort, account: selectedAccountId };
+  // Chats that changed live while a full reload was on its way
+  const liveLogsRef = useRef(new Set<Map<number, Conversation>>());
+  // Live message ids already counted on a row, so a repeated event never counts twice
+  const countedRef = useRef(new Set<number>());
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setupAtRef = useRef(0);
+  const helpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [helpTick, setHelpTick] = useState(0);
+  /** One list request for a burst of live changes, however many arrive. */
+  const reloadSoon = useCallback(() => {
+    if (reloadTimerRef.current) return;
+    reloadTimerRef.current = setTimeout(() => { reloadTimerRef.current = null; setRowsTick((t) => t + 1); }, RELOAD_LIVE_MS);
+  }, []);
+  /** The counts on the view chips, a moment after something changed. */
+  const setupSoon = useCallback(() => {
+    if (setupTimerRef.current) return;
+    const wait = Math.max(SETUP_SOON_MS, setupAtRef.current + SETUP_EVERY_MS - Date.now());
+    setupTimerRef.current = setTimeout(() => { setupTimerRef.current = null; setSetupTick((t) => t + 1); }, wait);
+  }, []);
+  /** The script bar's suggestions, once the open chat has been quiet for a moment. */
+  const helpSoon = useCallback(() => {
+    if (helpTimerRef.current) clearTimeout(helpTimerRef.current);
+    helpTimerRef.current = setTimeout(() => { helpTimerRef.current = null; setHelpTick((t) => t + 1); }, 500);
+  }, []);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
@@ -172,6 +227,28 @@ export default function InboxPage() {
   // Save a sent answer as an FAQ script: the message, the fan's question, and how it went
   const [faqSave, setFaqSave] = useState<{ msg: Message; question: string; busy: boolean; error: string; done: boolean } | null>(null);
   const draftRef = useRef("");
+  // One half-typed message per chat, kept until this tab closes. Each login has its own.
+  const draftsRef = useRef(new Map<number, string>());
+  const draftsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftsKey = auth ? `${DRAFTS_KEY}:${auth.role}:${auth.user_id}` : "";
+  useEffect(() => {
+    if (!draftsKey) return;
+    try {
+      draftsRef.current = new Map(JSON.parse(sessionStorage.getItem(draftsKey) || "[]") as [number, string][]);
+    } catch {
+      draftsRef.current = new Map();
+    }
+  }, [draftsKey]);
+  const keepDraft = (convId: number, text: string) => {
+    const drafts = draftsRef.current;
+    if (text.trim()) drafts.set(convId, text);
+    else if (!drafts.delete(convId)) return;
+    if (draftsTimerRef.current) clearTimeout(draftsTimerRef.current);
+    draftsTimerRef.current = setTimeout(() => {
+      if (!draftsKey) return;
+      try { sessionStorage.setItem(draftsKey, JSON.stringify(Array.from(drafts))); } catch { /* no storage here: the drafts still live in memory */ }
+    }, 300);
+  };
   // The words in the box at the moment the locked media or tip window was opened
   const [presetWords, setPresetWords] = useState("");
   const openLocked = () => { setPresetWords(draftRef.current); setLockedModalOpen(true); };
@@ -213,8 +290,15 @@ export default function InboxPage() {
   }, [router]);
 
   const loadConversations = useCallback(async () => {
+    // Chats that change while the answer is on its way keep the newer version
+    const changed = new Map<number, Conversation>();
+    liveLogsRef.current.add(changed);
     try {
-      const data: Conversation[] = await conversationsApi.list();
+      const loaded: Conversation[] = await conversationsApi.list();
+      const data: Conversation[] = [
+        ...Array.from(changed.values()).filter((c) => !loaded.some((l) => l.id === c.id)),
+        ...loaded.map((c) => ({ ...c, ...changed.get(c.id) })),
+      ];
       // The open chat is being read, so it never counts as unread
       setConversations(
         data.map((c) => (c.id === selectedConvIdRef.current ? { ...c, unread_count: 0 } : c))
@@ -228,6 +312,8 @@ export default function InboxPage() {
       setListError("");
     } catch (err) {
       setListError(errorMessage(err, "Could not load conversations"));
+    } finally {
+      liveLogsRef.current.delete(changed);
     }
     setListTick((t) => t + 1);
   }, []);
@@ -236,7 +322,14 @@ export default function InboxPage() {
   useEffect(() => {
     if (!auth || !selectedAccountId) return;
     let stale = false;
+    // A tap on a view, an account or a sort is answered at once; quiet reloads wait a beat
+    const ask = `${listKey}|${rowsLimit}`;
+    const wait = lastAskRef.current && lastAskRef.current !== ask ? 0 : 150;
+    lastAskRef.current = ask;
+    rowsBusyRef.current = true;
     const timer = setTimeout(() => {
+      // This request also covers whatever a live change was waiting to ask for
+      if (reloadTimerRef.current) { clearTimeout(reloadTimerRef.current); reloadTimerRef.current = null; }
       const params: Record<string, string | number | boolean> = { account_id: selectedAccountId, limit: rowsLimit };
       if (sort) params.sort = sort;
       if (view === "archived") params.archived = true;
@@ -245,19 +338,38 @@ export default function InboxPage() {
       else if (view.startsWith("f:")) params.filter_id = Number(view.slice(2));
       else params.conditions = JSON.stringify(QUICK_VIEWS[view] ?? QUICK_VIEWS.open);
       inboxApi.chats(params)
-        .then((data: { rows: Conversation[]; total: number }) => { if (!stale) { setRows(data.rows ?? []); setRowsTotal(data.total ?? 0); setListError(""); } })
+        .then((data: { rows: Conversation[]; total: number }) => {
+          if (stale) return;
+          rowsBusyRef.current = false;
+          setRows(data.rows ?? []);
+          setRowsTotal(data.total ?? 0);
+          setRowsKey(listKey);
+          setListError("");
+        })
         .catch((err: unknown) => {
           if (stale) return;
+          rowsBusyRef.current = false;
           // A filter someone deleted: fall back to the open chats
           if (view.startsWith("f:") || view.startsWith("c:")) setView("open");
           else setListError(errorMessage(err, "Could not load conversations"));
         });
+    }, wait);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [auth, selectedAccountId, listKey, view, sort, rowsLimit, listTick, rowsTick]);
+
+  // The view chips and their counts
+  useEffect(() => {
+    if (!auth || !selectedAccountId) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      setupAtRef.current = Date.now();
       inboxApi.setup(selectedAccountId).then((data) => { if (!stale) setSetup(data); }).catch(() => {});
     }, 150);
     return () => { stale = true; clearTimeout(timer); };
-  }, [auth, selectedAccountId, view, sort, rowsLimit, listTick]);
+  }, [auth, selectedAccountId, listTick, setupTick]);
 
-  const changeView = (next: string) => { setView(next); setSort(""); setRows(null); setRowsLimit(ROWS_STEP); setPicked(null); };
+  // The rows on screen stay until the new view's rows arrive
+  const changeView = (next: string) => { setView(next); setSort(""); setRowsLimit(ROWS_STEP); setPicked(null); };
 
   const loadAccounts = useCallback(async () => {
     try {
@@ -419,7 +531,8 @@ export default function InboxPage() {
 
         // The open chat and the kept copies of recent ones both stay up to date
         changeThread(convId, (prev) => mergeMessages(prev, [msg]));
-        if (selectedConvIdRef.current === convId && !msg.is_outgoing) conversationsApi.markRead(convId).catch(() => {});
+        const open = selectedConvIdRef.current === convId;
+        if (open && !msg.is_outgoing) conversationsApi.markRead(convId).catch(() => {});
 
         // Opt-in alert: sound, plus a browser notification when the tab is hidden.
         // It names the account and the fan, never the message text.
@@ -440,12 +553,43 @@ export default function InboxPage() {
           }
         }
 
-        loadConversations();
+        // The row counts it at once. Its preview, time and place follow with the chat update below.
+        if (!msg.is_outgoing && !open && !countedRef.current.has(msg.id)) {
+          if (countedRef.current.size > 500) countedRef.current.clear();
+          countedRef.current.add(msg.id);
+          setRows((prev) => prev && prev.map((r) => (r.id === convId ? { ...r, unread_count: r.unread_count + 1 } : r)));
+          // A list request already on its way may have been counted before this message
+          if (rowsBusyRef.current) reloadSoon();
+        }
+        if (open) helpSoon();
       }
     );
 
-    const unsubConv = starflowWS.on("conversation_updated", () => {
-      loadConversations();
+    // The server sends the chat itself, so only that chat changes on screen. The list is asked
+    // for again, once per burst, only when a chat may have entered or left what is shown.
+    const unsubConv = starflowWS.on("conversation_updated", (data: Record<string, unknown>) => {
+      const conv = data.conversation as Conversation | undefined;
+      if (!conv?.id) { loadConversations(); return; }
+      const open = selectedConvIdRef.current === conv.id;
+      const before = conversationsRef.current.find((c) => c.id === conv.id);
+      // The open chat is being read, so it never counts as unread
+      const next = { ...conv, unread_count: open ? 0 : conv.unread_count };
+      liveLogsRef.current.forEach((log) => log.set(conv.id, next));
+      setConversations((prev) => (prev.some((c) => c.id === conv.id)
+        ? prev.map((c) => (c.id === conv.id ? { ...c, ...next } : c))
+        : [next, ...prev]));
+      setSelectedConv((prev) => (prev && prev.id === conv.id ? { ...prev, ...conv, unread_count: 0 } : prev));
+      setupSoon();
+      const list = listRef.current;
+      const listed = list.rows?.some((r) => r.id === conv.id) ?? false;
+      const missing = !listed && conv.telegram_account_id === list.account;
+      const moved = !!before && (
+        before.status !== conv.status || before.assigned_chatter_id !== conv.assigned_chatter_id
+        || !!before.archived !== !!conv.archived || (before.category_id ?? null) !== (conv.category_id ?? null));
+      const readElsewhere = !open && !!before && conv.unread_count < before.unread_count;
+      // A saved filter or a chosen sort: only the server knows the right rows and order
+      const serverOrder = list.view.startsWith("f:") || (!!list.sort && list.sort !== "newest");
+      if (missing || moved || readElsewhere || (listed && serverOrder)) reloadSoon();
     });
 
     const unsubUpdate = starflowWS.on("message_updated", (data: Record<string, unknown>) => {
@@ -504,9 +648,10 @@ export default function InboxPage() {
       unsubMsg();
       unsubConv();
       unsubUpdate();
+      [reloadTimerRef, setupTimerRef, helpTimerRef].forEach((t) => { if (t.current) { clearTimeout(t.current); t.current = null; } });
       starflowWS.disconnect();
     };
-  }, [auth, loadConversations, loadAccounts, loadThread, trackPinned, changeThread]);
+  }, [auth, loadConversations, loadAccounts, loadThread, trackPinned, changeThread, reloadSoon, setupSoon, helpSoon]);
 
   const myChatterId = auth?.role === "chatter" ? auth.user_id : null;
   const me = useMemo(() => (auth ? { role: auth.role, id: auth.user_id } : null), [auth]);
@@ -529,19 +674,50 @@ export default function InboxPage() {
     starflowWS.send({ type: "typing", conversation_id: id });
   };
 
+  useEffect(() => {
+    if (!listNote) return;
+    const timer = setTimeout(() => setListNote(""), 6000);
+    return () => clearTimeout(timer);
+  }, [listNote]);
+
+  // A swipe shows at once, and goes back with a short message if the server says no
   const handleSwipe = (conv: Conversation, action: "archive" | "unread") => {
-    const change = action === "archive" ? { archived: !conv.archived } : { unread: !(conv.unread_count > 0) };
-    inboxApi.organize([conv.id], change).then(loadConversations).catch((err) => setListError(errorMessage(err, "That did not work")));
+    const unread = !(conv.unread_count > 0);
+    const change = action === "archive" ? { archived: !conv.archived } : { unread };
+    const at = (rows ?? []).findIndex((r) => r.id === conv.id);
+    const was = at < 0 ? null : (rows ?? [])[at];
+    setListNote("");
+    if (action === "archive") {
+      setRows((prev) => prev && prev.filter((r) => r.id !== conv.id));
+      setRowsTotal((n) => (n === null ? n : Math.max(0, n - 1)));
+    } else {
+      setRows((prev) => prev && prev.map((r) => (r.id === conv.id ? { ...r, unread_count: unread ? Math.max(1, r.unread_count) : 0 } : r)));
+    }
+    inboxApi.organize([conv.id], change).then(loadConversations).catch((err) => {
+      if (was) {
+        setRows((prev) => {
+          if (!prev) return prev;
+          const rest = prev.filter((r) => r.id !== conv.id);
+          return [...rest.slice(0, at), was, ...rest.slice(at)];
+        });
+        if (action === "archive") setRowsTotal((n) => (n === null ? n : n + 1));
+      }
+      setListNote(`${errorMessage(err, "That did not work").replace(/[.\s]+$/, "")}. The chat is back as it was.`);
+    });
   };
 
+  // A saved filter or a chosen sort keeps the server's order
+  const liveOrder = (sort === "" || sort === "newest") && !view.startsWith("f:");
   // Server rows, kept fresh with what the live connection already brought in
   const filteredConversations = useMemo(() => {
     const live = new Map(conversations.map((c) => [c.id, c]));
     // Unread is per person and comes with the row; the open chat is being read
-    return (rows ?? []).map((row) => ({
+    const merged = (rows ?? []).map((row) => ({
       ...row, ...live.get(row.id), unread_count: row.id === selectedConv?.id ? 0 : row.unread_count,
     }));
-  }, [rows, conversations, selectedConv?.id]);
+    // In the usual order a chat moves up the moment its message arrives
+    return liveOrder ? merged.sort(byNewest) : merged;
+  }, [rows, conversations, selectedConv?.id, liveOrder]);
 
   const conversationCounts = useMemo(() => {
     const map = new Map<number, { total: number; unread: number }>();
@@ -559,7 +735,7 @@ export default function InboxPage() {
     return accounts.find((a) => a.id === selectedConv.telegram_account_id) ?? null;
   }, [selectedConv, accounts]);
 
-  const closeConversation = () => {
+  const closeNow = () => {
     setSelectedConv(null);
     setMessages([]);
     selectedConvIdRef.current = null;
@@ -570,9 +746,31 @@ export default function InboxPage() {
     setActionError("");
   };
 
+  // Phones: opening a chat adds one step to the browser's history, so the back gesture
+  // closes the chat instead of leaving the inbox
+  const chatStepRef = useRef(false);
+  const closeNowRef = useRef(closeNow);
+  closeNowRef.current = closeNow;
+  useEffect(() => {
+    const onPop = () => {
+      if (!chatStepRef.current) return;
+      chatStepRef.current = false;
+      closeNowRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const closeConversation = () => {
+    closeNow();
+    if (chatStepRef.current) {
+      chatStepRef.current = false;
+      window.history.back();
+    }
+  };
+
   const handleSelectAccount = (accountId: number) => {
     setSelectedAccountId(accountId);
-    setRows(null);
     setPicked(null);
     if (selectedConv && selectedConv.telegram_account_id !== accountId) closeConversation();
   };
@@ -582,6 +780,10 @@ export default function InboxPage() {
     setSelectedConv(conv);
     selectedConvIdRef.current = conv.id;
     setSelectedAccountId(conv.telegram_account_id);
+    if (!chatStepRef.current && window.matchMedia("(max-width: 639px)").matches) {
+      window.history.pushState({ ...window.history.state, sfChat: true }, "");
+      chatStepRef.current = true;
+    }
     setLoadingOlder(false);
     setReplyTo(null);
     setActionError("");
@@ -648,25 +850,48 @@ export default function InboxPage() {
     setSelectedConv((prev) => (prev && prev.id === conv.id ? { ...prev, ...conv, unread_count: 0 } : prev));
   };
 
-  const runAction = async (action: () => Promise<{ conversation?: Conversation } | undefined>, fallback: string) => {
+  // Close, Reopen, Take and Release show at once, and go back with a short message if the server says no
+  const actionBusyRef = useRef(false);
+  const changeNow = async (
+    change: { status?: string; assigned_chatter_id?: number | null },
+    action: () => Promise<{ conversation?: Conversation } | undefined>,
+    fallback: string,
+  ) => {
+    const conv = selectedConv;
+    if (!conv || actionBusyRef.current) return;
+    const undo = { status: conv.status, assigned_chatter_id: conv.assigned_chatter_id };
+    const put = (fields: { status?: string; assigned_chatter_id?: number | null }) => {
+      setSelectedConv((prev) => (prev && prev.id === conv.id ? { ...prev, ...fields } : prev));
+      setConversations((prev) => prev.map((c) => (c.id === conv.id ? { ...c, ...fields } : c)));
+    };
+    actionBusyRef.current = true;
     setActionError("");
+    put(change);
     try {
       const res = await action();
-      if (res?.conversation) applyConversation(res.conversation);
-      else loadConversations();
+      if (res?.conversation) {
+        applyConversation(res.conversation);
+        // The chat may belong in another view now
+        setListTick((t) => t + 1);
+      } else loadConversations();
     } catch (err) {
-      setActionError(errorMessage(err, fallback));
+      put(undo);
+      setActionError(`${errorMessage(err, fallback).replace(/[.\s]+$/, "")}. Nothing was changed.`);
+    } finally {
+      actionBusyRef.current = false;
     }
   };
 
   const handleAssign = (chatterId: number | null) => {
     if (!selectedConv) return;
-    runAction(() => conversationsApi.assign(selectedConv.id, chatterId), "Could not change who has this chat");
+    const id = selectedConv.id;
+    changeNow({ assigned_chatter_id: chatterId }, () => conversationsApi.assign(id, chatterId), "Could not change who has this chat");
   };
 
   const handleStatus = (status: "open" | "closed") => {
     if (!selectedConv) return;
-    runAction(() => conversationsApi.update(selectedConv.id, { status }), "Could not change the status");
+    const id = selectedConv.id;
+    changeNow({ status }, () => conversationsApi.update(id, { status }), "Could not change the status");
   };
 
   const handleLoadOlder = async () => {
@@ -694,6 +919,7 @@ export default function InboxPage() {
     changeThread(msg.conversation_id, (prev) => mergeMessages(prev, [msg]));
     if (selectedConvIdRef.current !== msg.conversation_id) return;
     trackPinned(msg);
+    helpSoon();
     // The message came from a script: note it for the numbers and move the fan's sequence on
     const from = scriptLoadedRef.current;
     if (from && from.conv === msg.conversation_id) {
@@ -757,18 +983,18 @@ export default function InboxPage() {
     } catch { /* nothing to start */ }
   };
 
-  // The fan's place in a sequence and a suggested FAQ answer, kept fresh as messages arrive
+  // The fan's place in a sequence and a suggested FAQ answer: asked for the moment a chat
+  // opens, and again once the chat has been quiet for a moment after new messages
   const selectedId = selectedConv?.id;
-  const messageCount = messages.length;
+  // Another chat's bar never shows in this one while its own is on the way
+  useEffect(() => { setScriptRun(null); setFaqHint(null); }, [selectedId]);
   useEffect(() => {
-    if (!selectedId) { setScriptRun(null); setFaqHint(null); return; }
+    if (!selectedId) return;
     let live = true;
-    const t = setTimeout(() => {
-      scriptsApi.run(selectedId).then((r) => { if (live) setScriptRun(r.run); }).catch(() => {});
-      scriptsApi.faqMatch(selectedId).then((r) => { if (live) setFaqHint(r.match); }).catch(() => {});
-    }, 400);
-    return () => { live = false; clearTimeout(t); };
-  }, [selectedId, messageCount]);
+    scriptsApi.run(selectedId).then((r) => { if (live) setScriptRun(r.run); }).catch(() => {});
+    scriptsApi.faqMatch(selectedId).then((r) => { if (live) setFaqHint(r.match); }).catch(() => {});
+    return () => { live = false; };
+  }, [selectedId, helpTick]);
 
   const handleSend = async (text: string) => {
     if (!selectedConv) return;
@@ -895,6 +1121,7 @@ export default function InboxPage() {
                 {listError}
               </Notice>
             )}
+            {listNote && <Notice className="m-3">{listNote}</Notice>}
             <div className={cn("shrink-0 space-y-2 border-b px-3 py-2", searchMode && "max-sm:pt-[calc(0.5rem+env(safe-area-inset-top,0px))]")}>
               <div className="flex items-center gap-1">
                 <div className="relative min-w-0 flex-1">
@@ -1014,6 +1241,7 @@ export default function InboxPage() {
             ) : (
               <ConversationList
                 conversations={filteredConversations}
+                dimmed={rows !== null && rowsKey !== listKey}
                 selectedId={selectedConv?.id ?? null}
                 onSelect={handleSelectConversation}
                 myChatterId={myChatterId}
@@ -1069,6 +1297,7 @@ export default function InboxPage() {
                             {openTyping ? <span className="text-info">typing...</span> : openOnline ? <span className="text-success">online</span> : null}
                             {(openTyping || openOnline) && " · "}via {selectedAccount.display_name || selectedAccount.phone}
                           </span>
+                          <ConnectionStatus compact className="ml-1 shrink-0 sm:hidden" />
                         </div>
                       )}
                     </div>
@@ -1152,6 +1381,8 @@ export default function InboxPage() {
                   onPickReply={pickScript}
                   inject={inject}
                   draftRef={draftRef}
+                  initialText={draftsRef.current.get(selectedConv.id) ?? ""}
+                  onDraft={(text) => keepDraft(selectedConv.id, text)}
                   onEmptied={() => setScriptLoaded(null)}
                   replyingTo={replyTo ? messageSummary(replyTo) : null}
                   onCancelReply={() => setReplyTo(null)}

@@ -300,7 +300,10 @@ export function ConversationList({
   onMore,
   onSwipe,
   footer,
+  dimmed = false,
 }: {
+  /** These rows belong to the view that was on screen a moment ago; the new ones are on their way. */
+  dimmed?: boolean;
   /** Phones: swipe a row left to archive it, right to mark it unread. */
   onSwipe?: (conv: Conversation, action: "archive" | "unread") => void;
   categories?: InboxCategory[];
@@ -333,7 +336,7 @@ export function ConversationList({
   }
 
   return (
-    <ScrollArea className="min-h-0 flex-1 overscroll-contain">
+    <ScrollArea aria-busy={dimmed || undefined} className={cn("min-h-0 flex-1 overscroll-contain transition-opacity", dimmed && "pointer-events-none opacity-50")}>
       <ul className="p-2">
         {conversations.map((conv) => {
           const selected = selectedId === conv.id;

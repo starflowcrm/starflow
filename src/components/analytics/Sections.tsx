@@ -14,7 +14,7 @@ export type Row = Record<string, number | string | null>;
 export interface Table { key: string; title: string; m: string; empty: string; cols: Col[]; rows: Row[] }
 export interface SectionData {
   key: string; title: string; cards: Card[]; charts: Chart[]; tables: Table[]; notes: string[];
-  scope: { from: string; to: string; timezone: string; usd_per_star: number; previous: { from: string; to: string } };
+  scope: { from: string; to: string; timezone: string; usd_per_star: number; previous: { from: string; to: string; until?: string | null } };
 }
 
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });

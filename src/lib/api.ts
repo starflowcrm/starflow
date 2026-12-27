@@ -833,13 +833,15 @@ export interface PayRow {
 }
 export interface PayTeam {
   id: number; name: string; commission_pct: number | null; commission_mode: "individual" | "group"; members: number;
+  /** members who are turned on: a shared pot is split among these only */
+  sharing?: number;
   sales: number; stars: number; usd: number; pot: number | null; share: number | null; commission: number;
 }
 export interface PaySummary { range: PayRange; chatters: PayRow[]; teams: PayTeam[]; total: { sales: number; stars: number; usd: number; commission: number } }
 export interface MyPay {
   range: PayRange; name: string; sales: number; stars: number; usd: number; buyers: number; average_stars: number; previous_stars: number;
   rate: number; rate_from: PayRow["rate_from"]; commission: number;
-  team: { name: string; commission_mode: "individual" | "group"; members: number; stars?: number; usd?: number; pot?: number } | null;
+  team: { name: string; commission_mode: "individual" | "group"; members: number; stars?: number; usd?: number; pot?: number; sharing?: number } | null;
   days: { day: string; sales: number; stars: number }[];
   accounts: { name: string; sales: number; stars: number }[];
   types: { type: string; sales: number; stars: number }[];

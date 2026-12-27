@@ -159,8 +159,8 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "Commission",
         body: [
           "A sale counts for the chatter who sent the message the fan paid for. Refunded sales are left out. Sales with no sender, such as menus, games and channel income, earn no commission. Stars are turned into dollars at the same rate as everywhere else in Starflow.",
-          "A chatter can have their own rate. A team can have a rate too, and is paid in one of two ways. Each on their own sales: every member earns the rate on what they sold, using their own rate if they have one and the team's if not. One shared pot: the team's sales are added up, the team rate makes one pot, and the pot is split equally among the members.",
-          "The Teams and pay page shows what every chatter is owed for a week, a month or any dates. It uses the rates as they are set now, so set a rate before you look at the period it is for. Starflow shows the figure; paying it is done outside Starflow.",
+          "A chatter can have their own rate. A team can have a rate too, and is paid in one of two ways. Each on their own sales: every member earns the rate on what they sold, using their own rate if they have one and the team's if not. One shared pot: the team's sales are added up, the team rate makes one pot, and the pot is split equally among the members who are turned on.",
+          "The Teams and pay page shows what every chatter is owed for a week, a month or any dates. It uses the rates as they are set now and keeps no history of rates, so set a rate before you look at the period it is for. Starflow shows the figure; paying it is done outside Starflow.",
           "Each chatter has a My pay page with their own sales, their commission and how it was worked out. A chatter never sees another chatter's sales. On a shared pot team they see the team total, since their share comes from it.",
         ],
       },

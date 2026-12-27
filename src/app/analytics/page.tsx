@@ -229,7 +229,7 @@ function Analytics() {
           <div className={cn("space-y-5 transition-opacity", waiting && "opacity-60")} aria-busy={waiting}>
             <p className="text-sm text-muted-foreground">
               {data.scope.from} to {data.scope.to}, days in {data.scope.timezone} time. Dollar amounts are an estimate at ${data.scope.usd_per_star} per Star.
-              {compare && ` Compared with ${data.scope.previous.from} to ${data.scope.previous.to}.`}{" "}
+              {compare && ` Compared with ${data.scope.previous.from} to ${data.scope.previous.to}${data.scope.previous.until ? `, up to ${data.scope.previous.until} on its last day (the same time of day as now)` : ""}.`}{" "}
               <Link href="/docs/glossary" className="font-medium text-brand underline-offset-2 hover:underline print:hidden">Every number explained</Link>
             </p>
             {section === "report" && (

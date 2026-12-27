@@ -37,8 +37,10 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 /** How the commission above was reached, in one sentence. */
 function howPaid(p: MyPay): string {
   if (p.rate_from === "group" && p.team) {
+    const on = p.team.sharing ?? p.team.members;
     return `${p.team.name} is paid from one shared pot: the team sold ${(p.team.stars ?? 0).toLocaleString()} Stars (${money(p.team.usd ?? 0)}), `
-      + `${pct(p.rate)} of that makes ${money(p.team.pot ?? 0)}, split equally among ${p.team.members} ${p.team.members === 1 ? "member" : "members"}.`;
+      + `${pct(p.rate)} of that makes ${money(p.team.pot ?? 0)}, split equally among the ${on} ${on === 1 ? "member who is" : "members who are"} turned on. `
+      + "Worked out with the rates as they are set now.";
   }
   if (p.rate_from === "none") return "No commission rate is set for you yet. Ask your agency.";
   return `${pct(p.rate)} of ${money(p.usd)}, ${p.rate_from === "team" && p.team ? `the rate of ${p.team.name}` : "your own rate"}.`;

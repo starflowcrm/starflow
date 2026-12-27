@@ -27,7 +27,7 @@ const badPct = (text: string) => { const n = toPct(text); return n != null && !(
 
 const MODES = [
   { key: "individual", title: "Each on their own sales", text: "Everyone earns the rate on what they sold themselves. A chatter's own rate, if set, replaces the team's." },
-  { key: "group", title: "One shared pot", text: "The team's sales are added up, the team rate makes one pot, and the pot is split equally among the members." },
+  { key: "group", title: "One shared pot", text: "The team's sales are added up, the team rate makes one pot, and the pot is split equally among the members who are turned on." },
 ] as const;
 
 function Pick({ selected, onClick, title, hint }: { selected: boolean; onClick: () => void; title: string; hint?: string }) {
@@ -266,16 +266,20 @@ export default function TeamsPageView() {
                 <PayTable pay={pay} onRate={(id) => setRateFor(data.chatters.find((c) => c.id === id) ?? null)} />
                 {pay.teams.some((t) => t.commission_mode === "group") && (
                   <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
-                    {pay.teams.filter((t) => t.commission_mode === "group").map((t) => (
-                      <li key={t.id}>
-                        {t.name}: {t.stars.toLocaleString()} Stars sold ({money(t.usd)}) at {pct(t.commission_pct ?? 0)} makes a pot of {money(t.pot ?? 0)},
-                        {" "}{money(t.share ?? 0)} each for {t.members} {t.members === 1 ? "member" : "members"}.
-                      </li>
-                    ))}
+                    {pay.teams.filter((t) => t.commission_mode === "group").map((t) => {
+                      const on = t.sharing ?? t.members, off = t.members - on;
+                      return (
+                        <li key={t.id}>
+                          {t.name}: {t.stars.toLocaleString()} Stars sold ({money(t.usd)}) at {pct(t.commission_pct ?? 0)} makes a pot of {money(t.pot ?? 0)},
+                          {" "}{on === 0 ? "and nobody on the team is turned on, so nobody is owed a share" : `${money(t.share ?? 0)} each for the ${on} ${on === 1 ? "member who is" : "members who are"} turned on`}
+                          {off > 0 && on > 0 ? ` (${off} turned off, no share)` : ""}.
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Worked out with the rates as they are set now, for {pay.range.from} to {pay.range.to} ({pay.range.timezone} time). Sales from menus, games and channels have no sender and earn no commission.
+                  Commission is worked out with the rates as they are set now. Starflow keeps no history of rates, so changing a rate also changes what past dates show. A shared pot is split only among the team members who are turned on. Shown for {pay.range.from} to {pay.range.to} ({pay.range.timezone} time). Sales from menus, games and channels have no sender and earn no commission.
                 </p>
               </>
             )}

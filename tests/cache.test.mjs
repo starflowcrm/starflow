@@ -2,7 +2,7 @@
 // from one sign-in to another. Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyCache, forgetAfterSave, keepAnswer, peekAnswer, startAnswer } from "../src/lib/cache.ts";
+import { emptyCache, forgetAfterSave, isMoney, keepAnswer, peekAnswer, startAnswer } from "../src/lib/cache.ts";
 
 // Who is signed in, the way lib/api.ts names them: role, user, agency
 const A = "agency:1:1";
@@ -91,4 +91,19 @@ test("a save drops the kept pages of the same part of the app, and a late answer
   assert.equal(peekAnswer(A, "/chatters/"), undefined);
   keep(A, "/chatters/", ["after"]);
   assert.deepEqual(peekAnswer(A, "/chatters/"), ["after"]);
+});
+
+test("Star balances, sales, pay and earnings all follow the money rule", () => {
+  emptyCache();
+  const money = ["/channels/balances", "/channels/bots", "/channels/7", "/channels", "/sell", "/analytics/v2/overview?days=30",
+    "/analytics/v2/meta", "/teams", "/pay/me?start=1&end=2", "/billing/status"];
+  for (const path of money) {
+    assert.equal(isMoney(path), true, path);
+    keep(A, path, { stars: 1 });
+    assert.deepEqual(peekAnswer(A, path), { stars: 1 }, path);
+  }
+  // Any save anywhere, here a chatter being turned off
+  forgetAfterSave("/chatters/3");
+  for (const path of money) assert.equal(peekAnswer(A, path), undefined, path);
+  for (const path of ["/accounts/", "/chatters/", "/scripts/library", "/settings/profile", "/channelsx", "/selling"]) assert.equal(isMoney(path), false, path);
 });

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Megaphone, MessageSquare, Pin, Plus, RefreshCw, Star, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, EmptyState, ListSkeleton, Loading, Notice } from "@/components/ui/states";
 import {
   accountsApi, channelsApi, errorMessage, getAuthData, vaultApi,
   type ChannelOverview, type ChannelPerson, type ChannelPost, type ChatCandidate, type ManagedChat, type StarBalances,
@@ -57,12 +57,17 @@ function BalanceRow({ name, where, s, extra }: { name: string; where: string; s:
 
 /** Every place Stars can sit, in one list: creator accounts, bots, channels. */
 function Balances() {
-  const [data, setData] = useState<StarBalances | null>(null);
+  // Money: last time's numbers show only while the fresh ones load. They are asked for again on
+  // every visit, and dropped after anything is saved anywhere (lib/cache.ts).
+  const [data, setData] = useState<StarBalances | null>(() => channelsApi.balances.last() ?? null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async (fresh = false) => {
     setBusy(true); setError("");
-    try { setData(await channelsApi.balances(fresh)); } catch (err) { setError(errorMessage(err, "Could not read the balances")); }
+    try { setData(await channelsApi.balances(fresh)); } catch (err) {
+      // No fresh numbers: do not leave old ones on screen
+      setData(null); setError(errorMessage(err, "Could not read the balances"));
+    }
     setBusy(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -74,7 +79,7 @@ function Balances() {
       action={<Button variant="ghost" size="icon" aria-label="Read again" disabled={busy} onClick={() => load(true)}><RefreshCw className="h-4 w-4" /></Button>}
     >
       {error && <Notice>{error}</Notice>}
-      {!data && !error && <Loading className="py-6" />}
+      {!data && !error && <ListSkeleton rows={2} className="border-0" />}
       {data && (
         <>
           <ul className="divide-y">
@@ -286,7 +291,7 @@ function PostRow({ chat, p, reload }: { chat: ManagedChat; p: ChannelPost; reloa
 }
 
 function Links({ chat }: { chat: ManagedChat }) {
-  const [links, setLinks] = useState<SubscriptionLink[] | null>(null);
+  const [links, setLinks] = useState<SubscriptionLink[] | null>(() => channelsApi.links.last(chat.id)?.links ?? null);
   const [price, setPrice] = useState("500");
   const [title, setTitle] = useState("");
   const [subs, setSubs] = useState<Record<string, ChannelPerson[]>>({});
@@ -297,7 +302,7 @@ function Links({ chat }: { chat: ManagedChat }) {
   return (
     <Card title="Paid subscription links" hint="A fan who joins through one of these links pays the price in Stars every 30 days. Telegram renews it and removes the fan when they stop paying. The price of a link cannot be changed later: make a new link instead.">
       {error && <Notice className="mb-3">{error}</Notice>}
-      {!links ? <Loading className="py-4" /> : (
+      {!links ? <ListSkeleton rows={1} className="border-0" /> : (
         <ul className="divide-y">
           {links.length === 0 && <li className="py-2 text-sm text-muted-foreground">No subscription links yet.</li>}
           {links.map((l) => (
@@ -335,13 +340,21 @@ function Stat({ label, value, money }: { label: string; value: string; money?: b
 }
 
 function Detail({ chat, onBack, onRemoved }: { chat: ManagedChat; onBack: () => void; onRemoved: () => void }) {
-  const [data, setData] = useState<ChannelOverview | null>(null);
-  const [events, setEvents] = useState<ChannelPerson[] | null>(null);
+  // Holds a Star balance, so the money rule applies: last time's numbers only while the fresh
+  // ones load, and none left on screen when that fails (lib/cache.ts)
+  const [data, setData] = useState<ChannelOverview | null>(() => channelsApi.overview.last(chat.id) ?? null);
+  const [events, setEvents] = useState<ChannelPerson[] | null>(() => channelsApi.members.last(chat.id)?.events ?? null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [removing, setRemoving] = useState(false);
+  // True once this visit has its own fresh copy
+  const fresh = useRef(false);
   const load = useCallback(() => {
-    channelsApi.overview(chat.id).then(setData).catch((err) => setError(errorMessage(err, "Could not read this chat")));
+    channelsApi.overview(chat.id).then((r) => { fresh.current = true; setData(r); setError(""); }).catch((err) => {
+      // A copy from an earlier visit is not left on screen once the fresh one failed
+      if (!fresh.current) setData(null);
+      setError(errorMessage(err, "Could not read this chat"));
+    });
     channelsApi.members(chat.id).then((r) => setEvents(r.events)).catch(() => setEvents([]));
   }, [chat.id]);
   useEffect(() => { load(); }, [load]);
@@ -353,7 +366,7 @@ function Detail({ chat, onBack, onRemoved }: { chat: ManagedChat; onBack: () => 
     <div className="space-y-4">
       <Button variant="ghost" size="sm" onClick={onBack}><ChevronLeft className="mr-1 h-4 w-4" />All channels and groups</Button>
       {error && <Notice onRetry={load}>{error}</Notice>}
-      {!data && !error && <Loading />}
+      {!data && !error && <CardsSkeleton />}
       {data && (
         <>
           {data.stale && <Notice tone="info">Telegram did not answer just now{data.error ? ` (${data.error})` : ""}. These are the last numbers Starflow read.</Notice>}
@@ -394,7 +407,7 @@ function Detail({ chat, onBack, onRemoved }: { chat: ManagedChat; onBack: () => 
           </Card>
           {isChannel && <Links chat={chat} />}
           <Card title="Joined and left" hint="Telegram keeps this list for the last 48 hours only. Open chat appears when the person already has a private chat with the creator.">
-            {!events ? <Loading className="py-4" /> : <People rows={events} empty="Nobody joined or left in the last 48 hours." />}
+            {!events ? <ListSkeleton rows={2} className="border-0" /> : <People rows={events} empty="Nobody joined or left in the last 48 hours." />}
           </Card>
           <Button variant="danger" onClick={() => setRemoving(true)}>Remove from Starflow</Button>
           <ConfirmDialog open={removing} title={`Remove ${chat.title} from Starflow?`} description="Nothing changes on Telegram. Starflow just stops showing it. Sales already recorded stay."
@@ -405,18 +418,29 @@ function Detail({ chat, onBack, onRemoved }: { chat: ManagedChat; onBack: () => 
   );
 }
 
-export default function ChannelsPage() {
+const ABOUT = "Your channels and groups, what they earn, and where your Stars are.";
+
+function Channels() {
   const router = useRouter();
-  const [chats, setChats] = useState<ManagedChat[] | null>(null);
-  const [open, setOpen] = useState<ManagedChat | null>(null);
+  // The open channel is in the address (/channels?chat=12), so Back returns to the list
+  const openId = Number(useSearchParams().get("chat")) || null;
+  const fromList = useRef(false);
+  // Member counts sit next to Star balances here, so the list follows the money rule too (lib/cache.ts)
+  const [chats, setChats] = useState<ManagedChat[] | null>(() => channelsApi.list.last()?.channels ?? null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
-  // Owners only: nothing on this page is asked for until the role is known
-  const [allowed, setAllowed] = useState(false);
+  // Owners only: nothing on this page is asked for until the role is known.
+  // A kept copy means this same sign-in was let in before.
+  const [allowed, setAllowed] = useState(() => channelsApi.list.last() !== undefined);
+  // Runs again when a channel is opened or closed, so the list is fresh on the way back
   const load = useCallback(() => {
     setError("");
-    channelsApi.list().then((r) => setChats(r.channels)).catch((err) => setError(errorMessage(err, "Could not load channels")));
-  }, []);
+    channelsApi.list().then((r) => setChats(r.channels)).catch((err) => {
+      // No fresh list: old rows are not left on screen (an open channel stays open)
+      if (!openId) setChats(null);
+      setError(errorMessage(err, "Could not load channels"));
+    });
+  }, [openId]);
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
@@ -425,28 +449,33 @@ export default function ChannelsPage() {
     load();
   }, [router, load]);
 
+  const open = openId ? chats?.find((c) => c.id === openId) ?? null : null;
+  // An address for a channel that is no longer in the list falls back to the list
+  useEffect(() => { if (openId && chats && !chats.some((c) => c.id === openId)) router.replace("/channels"); }, [openId, chats, router]);
+  const toList = () => { if (fromList.current) router.back(); else router.replace("/channels"); fromList.current = false; };
+
   return (
-    <AppShell title="Channels" description="Your channels and groups, what they earn, and where your Stars are.">
-      {!allowed ? <Loading className="py-10" /> : open ? <Detail chat={open} onBack={() => { setOpen(null); load(); }} onRemoved={() => { setOpen(null); load(); }} /> : (
+    <AppShell title="Channels" description={ABOUT}>
+      {!allowed || (openId && !chats && !error) ? <CardsSkeleton /> : open ? <Detail key={open.id} chat={open} onBack={toList} onRemoved={() => { fromList.current = false; router.replace("/channels"); }} /> : (
         <div className="space-y-4">
           <Balances />
           <Card title="Channels and groups" hint="Only the ones you add here. Starflow shows their numbers and lets you post. It does not import their messages."
             action={<Button size="sm" onClick={() => setAdding(true)}><Plus className="mr-1 h-4 w-4" />Add</Button>}>
             {error && <Notice onRetry={load}>{error}</Notice>}
-            {!chats && !error && <Loading className="py-6" />}
+            {!chats && !error && <ListSkeleton rows={2} className="border-0" />}
             {chats && chats.length === 0 && (
               <EmptyState title="No channel or group added yet">Add one the creator account owns or is an admin of. <Link className="text-brand underline" href="/docs/channels">How channels work in Starflow</Link></EmptyState>
             )}
             <ul className="divide-y">
               {(chats || []).map((c) => (
                 <li key={c.id}>
-                  <button type="button" className="flex min-h-14 w-full items-center gap-3 py-2.5 text-left" onClick={() => setOpen(c)}>
+                  <Link href={`/channels?chat=${c.id}`} className="flex min-h-14 w-full items-center gap-3 py-2.5 text-left" onClick={() => { fromList.current = true; }}>
                     {c.kind === "channel" ? <Megaphone className="h-5 w-5 shrink-0 text-muted-foreground" /> : <Users className="h-5 w-5 shrink-0 text-muted-foreground" />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{c.title}</span>
                       <span className="block text-sm text-muted-foreground">{c.kind === "channel" ? "Channel" : "Group"} · {c.account_name || "account"} · {stars(c.members)} members</span>
                     </span>
-                  </button>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -456,4 +485,9 @@ export default function ChannelsPage() {
       )}
     </AppShell>
   );
+}
+
+export default function ChannelsPage() {
+  // The address is read in the browser (which channel is open), so the page waits for it in a shell-shaped outline
+  return <Suspense fallback={<AppShell title="Channels" description={ABOUT}><CardsSkeleton /></AppShell>}><Channels /></Suspense>;
 }

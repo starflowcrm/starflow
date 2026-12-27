@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Gavel, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import {
   accountsApi, channelsApi, conversationsApi, errorMessage, getAuthData, sellApi, vaultApi,
   type AuctionBody, type GameBody, type GoalBody, type ManagedChat, type MenuBody, type MenuItemRow, type PrizeRow, type SellEverything, type SellGame, type SellMenu,
@@ -348,12 +348,13 @@ function LinkRow({ link }: { link: string | null }) {
 /** Top spenders, for the agency's eyes. A shoutout is written by hand, with the fan's OK. */
 function TopFans() {
   const [days, setDays] = useState(7);
-  const [top, setTop] = useState<{ conversation_id: number; fan_name: string | null; stars: number; sales: number }[] | null>(null);
-  useEffect(() => { setTop(null); sellApi.leaderboard(days).then((r) => setTop(r.top)).catch(() => setTop([])); }, [days]);
+  // Last time's list shows while the fresh one loads (lib/cache.ts)
+  const [top, setTop] = useState<{ conversation_id: number; fan_name: string | null; stars: number; sales: number }[] | null>(() => sellApi.leaderboard.last(7)?.top ?? null);
+  useEffect(() => { setTop(sellApi.leaderboard.last(days)?.top ?? null); sellApi.leaderboard(days).then((r) => setTop(r.top)).catch(() => setTop([])); }, [days]);
   return (
     <Card title="Top fans" hint="Who spent the most, from recorded sales. Only you see this. Starflow posts nothing: ask a fan before you name them in a shoutout."
       action={<Select aria-label="Period" className="w-32" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option></Select>}>
-      {!top ? <Loading className="py-4" /> : top.length === 0 ? <p className="text-sm text-muted-foreground">No sales in this period.</p> : (
+      {!top ? <ListSkeleton rows={2} className="border-0" /> : top.length === 0 ? <p className="text-sm text-muted-foreground">No sales in this period.</p> : (
         <ol className="divide-y">
           {top.map((f, n) => (
             <li key={f.conversation_id} className="flex items-center gap-3 py-2">
@@ -371,8 +372,13 @@ function TopFans() {
 
 export default function SellPage() {
   const isAgency = getAuthData()?.role === "agency";
-  const [data, setData] = useState<SellEverything | null>(null);
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  // Sales are money: last time's copy shows only while the fresh one loads, it is asked for again on
+  // every visit, and dropped after anything is saved anywhere (lib/cache.ts)
+  const [data, setData] = useState<SellEverything | null>(() => sellApi.all.last() ?? null);
+  const [accounts, setAccounts] = useState<Account[]>(() => {
+    const r = isAgency ? accountsApi.list.last() : undefined;
+    return Array.isArray(r) ? r : r?.accounts || [];
+  });
   const [error, setError] = useState("");
   const [menu, setMenu] = useState<SellMenu | "new" | null>(null);
   const [game, setGame] = useState<SellGame | "new" | null>(null);
@@ -382,7 +388,13 @@ export default function SellPage() {
   const [sending, setSending] = useState<Sendable | null>(null);
   const [removing, setRemoving] = useState<{ title: string; run: () => Promise<unknown> } | null>(null);
   const [refunding, setRefunding] = useState<number | null>(null);
-  const load = useCallback(() => sellApi.all().then((r) => { setData(r); setError(""); }).catch((err) => setError(errorMessage(err, "Could not load"))), []);
+  // True once this visit has its own fresh copy
+  const fresh = useRef(false);
+  const load = useCallback(() => sellApi.all().then((r) => { fresh.current = true; setData(r); setError(""); }).catch((err) => {
+    // A copy from an earlier visit is not left on screen once the fresh one failed
+    if (!fresh.current) setData(null);
+    setError(errorMessage(err, "Could not load"));
+  }), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (isAgency) accountsApi.list().then((r) => setAccounts(Array.isArray(r) ? r : r.accounts || [])).catch(() => setAccounts([])); }, [isAgency]);
   const act = (job: Promise<unknown>) => job.then(load).catch((err) => setError(errorMessage(err, "That did not work")));
@@ -391,7 +403,7 @@ export default function SellPage() {
     <AppShell title="Menus and games" description="Price lists, tip games, auctions and tip goals your fans open in the creator's bot, pay for in Stars and get right away.">
       <div className="space-y-4">
         {error && <Notice onRetry={load}>{error}</Notice>}
-        {!data && !error && <Loading className="py-10" />}
+        {!data && !error && <CardsSkeleton />}
         {data && (
           <>
             {data.todos.length > 0 && (

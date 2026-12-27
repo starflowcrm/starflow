@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/shell/AppShell";
 import { PeriodPicker, periodOf, type Period } from "@/components/PeriodPicker";
-import { Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { errorMessage, getAuthData, payApi, type MyPay } from "@/lib/api";
 
 const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -80,13 +80,19 @@ function Split({ rows }: { rows: { name: string; sales: number; stars: number }[
 
 export default function MyPayPage() {
   const router = useRouter();
-  const [data, setData] = useState<MyPay | null>(null);
   const [period, setPeriod] = useState<Period>(() => periodOf("month"));
+  // Money: last time's numbers show only while the fresh ones load. They are asked for again on
+  // every visit, and dropped after anything is saved anywhere (lib/cache.ts).
+  const [data, setData] = useState<MyPay | null>(() => payApi.mine.last(period.start, period.end) ?? null);
   const [error, setError] = useState("");
-  // Chatters only: nothing on this page is asked for until the role is known
-  const [allowed, setAllowed] = useState(false);
+  // Chatters only: nothing on this page is asked for until the role is known.
+  // A kept copy means this same sign-in was let in before.
+  const [allowed, setAllowed] = useState(() => payApi.mine.last(period.start, period.end) !== undefined);
   const load = useCallback(async () => {
-    try { setData(await payApi.mine(period.start, period.end)); setError(""); } catch (err) { setError(errorMessage(err, "Could not load your pay")); }
+    try { setData(await payApi.mine(period.start, period.end)); setError(""); } catch (err) {
+      // No fresh numbers: do not leave old ones on screen
+      setData(null); setError(errorMessage(err, "Could not load your pay"));
+    }
   }, [period.start, period.end]);
   useEffect(() => {
     const auth = getAuthData();
@@ -100,7 +106,7 @@ export default function MyPayPage() {
   return (
     <AppShell title="My pay" description="Your own sales and what you have earned from them." actions={allowed && <PeriodPicker value={period} onChange={setPeriod} />}>
       {error && <Notice onRetry={load} className="mb-4">{error}</Notice>}
-      {!allowed || (!data && !error) ? <Loading className="py-10" /> : data && (
+      {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Figure strong label="Commission earned" value={money(data.commission)} hint={data.rate_from === "group" ? "your share of the team pot" : data.rate_from === "none" ? "no rate set yet" : `at ${pct(data.rate)}`} />

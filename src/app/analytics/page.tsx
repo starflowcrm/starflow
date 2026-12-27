@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Printer, SlidersHorizontal } from "lucide-react";
@@ -9,7 +9,7 @@ import { Cards, Charts, InfoSheet, TableBlock, type Metrics, type SectionData } 
 import { CompareChatters, ShareLinks, TeamEditor } from "@/components/analytics/Extras";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { analyticsApi, errorMessage, getAuthData, type AnalyticsQuery } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -47,14 +47,15 @@ function timezones(): string[] {
 function Analytics() {
   const router = useRouter();
   const params = useSearchParams();
-  const [meta, setMeta] = useState<Meta | null>(null);
+  // Earnings are money: last time's numbers show only while the fresh ones load. They are asked for
+  // again on every visit, and dropped after anything is saved anywhere (lib/cache.ts).
+  const [meta, setMeta] = useState<Meta | null>(() => analyticsApi.meta.last() ?? null);
   const [section, setSection] = useState(params.get("section") || "overview");
   const [period, setPeriod] = useState(1);
   const [dates, setDates] = useState({ start: "", end: "" });
   const [compare, setCompare] = useState(true);
   const [query, setQuery] = useState<AnalyticsQuery>(params.get("account") ? { account_id: Number(params.get("account")) } : {});
   const [showFilters, setShowFilters] = useState(false);
-  const [data, setData] = useState<SectionData | null>(null);
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
   const [split, setSplit] = useState("");
@@ -62,14 +63,21 @@ function Analytics() {
   const days = PERIODS[period].days;
   const range = days ? { days } : dates.start && dates.end ? dates : { days: 30 };
   const full = JSON.stringify({ ...query, ...range });
+  const [data, setData] = useState<SectionData | null>(() => analyticsApi.section.last(section, JSON.parse(full)) ?? null);
+  // True once what is on screen was loaded in this visit
+  const fresh = useRef(false);
 
   const loadMeta = useCallback(() => analyticsApi.meta().then(setMeta).catch((err) => setError(errorMessage(err, "Could not load analytics"))), []);
 
   const load = useCallback(async () => {
     setError("");
     try {
-      setData(await analyticsApi.section(section, JSON.parse(full)));
+      const answer = await analyticsApi.section(section, JSON.parse(full));
+      fresh.current = true;
+      setData(answer);
     } catch (err) {
+      // A copy from an earlier visit is not left on screen once the fresh one failed
+      if (!fresh.current) setData(null);
       setError(errorMessage(err, "Could not load analytics"));
     }
   }, [section, full]);
@@ -84,7 +92,7 @@ function Analytics() {
   const set = (key: keyof AnalyticsQuery, value: string) =>
     setQuery((q) => ({ ...q, [key]: value === "" ? undefined : ["account_id", "category_id", "filter_id"].includes(key) ? Number(value) : value }));
   const active = Object.values(query).filter((v) => v !== undefined).length;
-  const pick = (key: string) => { setSection(key); setData(null); };
+  const pick = (key: string) => { setSection(key); fresh.current = false; setData(analyticsApi.section.last(key, JSON.parse(full)) ?? null); };
 
   const saveTimezone = async (timezone: string) => {
     try {
@@ -206,7 +214,7 @@ function Analytics() {
           {filters}
         </div>
         {error && <Notice onRetry={load}>{error}</Notice>}
-        {(!data || !meta) && !error && <Loading />}
+        {(!data || !meta) && !error && <CardsSkeleton cards={3} />}
         {data && meta && (
           <>
             <p className="text-sm text-muted-foreground">
@@ -261,5 +269,5 @@ function Analytics() {
 }
 
 export default function AnalyticsPage() {
-  return <Suspense fallback={<Loading />}><Analytics /></Suspense>;
+  return <Suspense fallback={<AppShell title="Analytics"><CardsSkeleton cards={3} /></AppShell>}><Analytics /></Suspense>;
 }

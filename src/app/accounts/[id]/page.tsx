@@ -6,7 +6,7 @@ import Link from "next/link";
 import { BarChart3, ChevronRight, Images, Settings } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, Loading } from "@/components/ui/states";
+import { EmptyState, ListSkeleton } from "@/components/ui/states";
 import { Badge } from "@/components/ui/badge";
 import { getAuthData, accountsApi } from "@/lib/api";
 
@@ -22,8 +22,9 @@ export default function AccountDashboard() {
   const router = useRouter();
   const params = useParams();
   const accountId = Number(params.id);
-  const [account, setAccount] = useState<Account | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Opens with what the accounts list showed last time; the fresh list loads behind it
+  const [account, setAccount] = useState<Account | null>(() => (accountsApi.list.last() ?? []).find((a: Account) => a.id === accountId) ?? null);
+  const [loading, setLoading] = useState(() => accountsApi.list.last() === undefined);
 
   useEffect(() => {
     const auth = getAuthData();
@@ -31,14 +32,13 @@ export default function AccountDashboard() {
     if (auth.role !== "agency") { router.replace("/inbox"); return; }
 
     accountsApi.list().then((accounts: Account[]) => {
-      const found = accounts.find((a: Account) => a.id === accountId);
-      if (found) setAccount(found);
+      setAccount(accounts.find((a: Account) => a.id === accountId) ?? null);
       setLoading(false);
     }).catch(() => setLoading(false));
   }, [router, accountId]);
 
   const back = { href: "/accounts", label: "Accounts" };
-  if (loading) return <AppShell title="Account" back={back}><Loading /></AppShell>;
+  if (loading) return <AppShell title="Account" back={back}><ListSkeleton /></AppShell>;
 
   if (!account) {
     return (
@@ -51,7 +51,7 @@ export default function AccountDashboard() {
   const sections = [
     { href: `/accounts/${accountId}/vault`, icon: Images, title: "Vault", desc: "Photos and videos ready to send" },
     { href: `/accounts/${accountId}/settings`, icon: Settings, title: "Settings", desc: "Bot for locked media, proxy" },
-    { href: `/accounts/${accountId}/analytics`, icon: BarChart3, title: "Analytics", desc: "Coming soon" },
+    { href: `/analytics?account=${accountId}`, icon: BarChart3, title: "Analytics", desc: "Coming soon" },
   ];
 
   return (

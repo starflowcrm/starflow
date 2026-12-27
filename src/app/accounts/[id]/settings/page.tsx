@@ -210,7 +210,7 @@ export default function AccountSettingsPage() {
                 </ol>
               )}
               <Button variant="secondary" className="max-md:w-full" onClick={handleCheckBot} disabled={checking}>
-                {checking ? "Checking..." : "Check again"}
+                Check again
               </Button>
             </div>
           )}

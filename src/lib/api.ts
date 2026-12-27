@@ -150,11 +150,11 @@ async function requestForm(path: string, formData: FormData) {
  * visit while this runs again behind it. Kept per signed-in user and agency,
  * in memory only (lib/cache.ts).
  */
-async function read(path: string) {
+async function read(path: string, ask = path) {
   const who = cacheOwner();
   const ticket = startAnswer(who, path);
   try {
-    const data = await request(path);
+    const data = await request(ask);
     keepAnswer(who, ticket, path, data);
     return data;
   } catch (err) {
@@ -172,6 +172,16 @@ function last<T>(path: string): T | undefined {
 /** `api.list()` asks the server; `api.list.last()` is what it answered last time. */
 function kept<T = Awaited<ReturnType<typeof request>>>(path: string) {
   return Object.assign((): Promise<T> => read(path), { last: () => last<T>(path) });
+}
+
+/** The same for a read that takes arguments: each set of arguments has its own kept copy. */
+function keptBy<A extends unknown[], T = Awaited<ReturnType<typeof request>>>(path: (...args: A) => string) {
+  return Object.assign((...args: A): Promise<T> => read(path(...args)), { last: (...args: A) => last<T>(path(...args)) });
+}
+
+/** A kept read with a "read again" switch: `api.x(true)` makes the server ask Telegram again. */
+function keptFresh<T>(path: string) {
+  return Object.assign((fresh = false): Promise<T> => read(path, fresh ? `${path}?fresh=1` : path), { last: () => last<T>(path) });
 }
 
 // Auth
@@ -557,8 +567,9 @@ export const analyticsApi = {
   summary: (p: { days: number; bucket: string; account_id?: number }) => request(`/analytics/summary${qs(p)}`),
   chatters: (days: number) => request(`/analytics/chatters${qs({ days })}`),
   exportCsv: (kind: "series" | "accounts" | "chatters", days: number, bucket: string) =>
-    downloadFile(`/analytics/export.csv${qs({ kind, days, bucket })}`, `starflow-${kind}-${days}d.csv`),  meta: () => request("/analytics/v2/meta"),
-  section: (key: string, q: AnalyticsQuery) => request(`/analytics/v2/${key}${qs({ ...q })}`),
+    downloadFile(`/analytics/export.csv${qs({ kind, days, bucket })}`, `starflow-${kind}-${days}d.csv`),
+  meta: kept("/analytics/v2/meta"),
+  section: keptBy<[string, AnalyticsQuery]>((key, q) => `/analytics/v2/${key}${qs({ ...q })}`),
   csv: (key: string, table: string, q: AnalyticsQuery) =>
     downloadFile(`/analytics/v2/${key}/${table}.csv${qs({ ...q })}`, `starflow-${key}-${table}.csv`),
   saveSettings: (data: { timezone?: string; account_id?: number; creator_split_pct?: number; clear_split?: boolean;
@@ -732,20 +743,20 @@ export interface ChannelPerson { user_id: number; name: string; date?: string; s
 export interface NewChannelPost { text: string; vault_item_ids: number[]; stars: number | null; poll: { question: string; options: string[]; multiple: boolean } | null; pin: boolean }
 
 export const channelsApi = {
-  list: (): Promise<{ channels: ManagedChat[] }> => request("/channels"),
+  list: kept<{ channels: ManagedChat[] }>("/channels"),
   candidates: (accountId: number): Promise<{ chats: ChatCandidate[] }> => request(`/channels/candidates?account_id=${accountId}`),
   add: (accountId: number, tgId: number): Promise<ManagedChat> => post("/channels", { account_id: accountId, tg_id: tgId }),
   remove: (id: number) => request(`/channels/${id}`, { method: "DELETE" }),
-  balances: (fresh = false): Promise<StarBalances> => request(`/channels/balances${fresh ? "?fresh=1" : ""}`),
-  bots: (fresh = false): Promise<BotsPage> => request(`/channels/bots${fresh ? "?fresh=1" : ""}`),
-  overview: (id: number): Promise<ChannelOverview> => request(`/channels/${id}`),
+  balances: keptFresh<StarBalances>("/channels/balances"),
+  bots: keptFresh<BotsPage>("/channels/bots"),
+  overview: keptBy<[number], ChannelOverview>((id) => `/channels/${id}`),
   post: (id: number, body: NewChannelPost): Promise<{ post_id: number }> => post(`/channels/${id}/posts`, body),
   editPost: (id: number, postId: number, text: string) => request(`/channels/${id}/posts/${postId}`, { method: "PATCH", body: JSON.stringify({ text }) }),
   deletePost: (id: number, postId: number) => request(`/channels/${id}/posts/${postId}`, { method: "DELETE" }),
   pinPost: (id: number, postId: number, pinned: boolean) => post(`/channels/${id}/posts/${postId}/pin`, { pinned }),
   comments: (id: number, postId: number): Promise<{ comments: ChannelPerson[] }> => request(`/channels/${id}/posts/${postId}/comments`),
-  members: (id: number): Promise<{ events: ChannelPerson[] }> => request(`/channels/${id}/members`),
-  links: (id: number): Promise<{ links: SubscriptionLink[] }> => request(`/channels/${id}/subscription-links`),
+  members: keptBy<[number], { events: ChannelPerson[] }>((id) => `/channels/${id}/members`),
+  links: keptBy<[number], { links: SubscriptionLink[] }>((id) => `/channels/${id}/subscription-links`),
   createLink: (id: number, stars: number, title: string): Promise<SubscriptionLink> => post(`/channels/${id}/subscription-links`, { stars, title }),
   revokeLink: (id: number, link: string) => post(`/channels/${id}/subscription-links/revoke`, { link }),
   subscribers: (id: number, link: string): Promise<{ subscribers: ChannelPerson[] }> => post(`/channels/${id}/subscription-links/subscribers`, { link }),
@@ -774,7 +785,7 @@ export interface GameBody { account_id: number; kind: string; name: string; intr
 export type SellTarget = { conversation_id: number; text?: string } | { channel_id: number; text?: string };
 
 export const sellApi = {
-  all: (): Promise<SellEverything> => request("/sell"),
+  all: kept<SellEverything>("/sell"),
   saveMenu: (id: number | null, body: MenuBody): Promise<SellMenu> =>
     id ? request(`/sell/menus/${id}`, { method: "PUT", body: JSON.stringify(body) }) : post("/sell/menus", body),
   deleteMenu: (id: number) => request(`/sell/menus/${id}`, { method: "DELETE" }),
@@ -789,7 +800,7 @@ export const sellApi = {
   send: (what: "menus" | "games" | "auctions" | "goals", id: number, target: SellTarget) => post(`/sell/${what}/${id}/send`, target),
   todoDone: (id: number) => post(`/sell/todos/${id}/done`),
   refund: (saleId: number) => post(`/sell/sales/${saleId}/refund`),
-  leaderboard: (days = 7): Promise<{ top: { conversation_id: number; fan_name: string | null; stars: number; sales: number }[] }> => request(`/sell/leaderboard?days=${days}`),
+  leaderboard: keptBy<[number], { top: { conversation_id: number; fan_name: string | null; stars: number; sales: number }[] }>((days) => `/sell/leaderboard?days=${days}`),
 };
 
 // ---------- teams and pay ----------
@@ -823,7 +834,7 @@ export interface MyPay {
 
 const period = (start: string, end: string) => `?start=${start}&end=${end}`;
 export const teamsApi = {
-  list: (): Promise<TeamsPage> => request("/teams"),
+  list: kept<TeamsPage>("/teams"),
   create: (body: TeamBody): Promise<{ id: number }> => post("/teams", body),
   update: (id: number, body: TeamBody) => request(`/teams/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   remove: (id: number) => request(`/teams/${id}`, { method: "DELETE" }),
@@ -831,6 +842,6 @@ export const teamsApi = {
     request(`/teams/chatter/${chatterId}/rate`, { method: "PUT", body: JSON.stringify({ commission_pct: pct }) }),
 };
 export const payApi = {
-  summary: (start: string, end: string): Promise<PaySummary> => request(`/pay/summary${period(start, end)}`),
-  mine: (start: string, end: string): Promise<MyPay> => request(`/pay/me${period(start, end)}`),
+  summary: keptBy<[string, string], PaySummary>((start, end) => `/pay/summary${period(start, end)}`),
+  mine: keptBy<[string, string], MyPay>((start, end) => `/pay/me${period(start, end)}`),
 };

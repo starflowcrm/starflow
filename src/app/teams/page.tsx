@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import {
   errorMessage, getAuthData, payApi, teamsApi,
   type PayRow, type PaySummary, type Team, type TeamChatter, type TeamsPage,
@@ -201,21 +201,27 @@ function PayTable({ pay, onRate }: { pay: PaySummary; onRate: (id: number) => vo
 
 export default function TeamsPageView() {
   const router = useRouter();
-  const [data, setData] = useState<TeamsPage | null>(null);
-  const [pay, setPay] = useState<PaySummary | null>(null);
   const [period, setPeriod] = useState<Period>(() => periodOf("month"));
+  // Money: last time's numbers show only while the fresh ones load. They are asked for again on
+  // every visit, and dropped after anything is saved anywhere (lib/cache.ts).
+  const [data, setData] = useState<TeamsPage | null>(() => teamsApi.list.last() ?? null);
+  const [pay, setPay] = useState<PaySummary | null>(() => payApi.summary.last(period.start, period.end) ?? null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Team | "new" | null>(null);
   const [removing, setRemoving] = useState<Team | null>(null);
   const [rateFor, setRateFor] = useState<TeamChatter | null>(null);
-  // Owners only: nothing on this page is asked for until the role is known
-  const [allowed, setAllowed] = useState(false);
+  // Owners only: nothing on this page is asked for until the role is known.
+  // A kept copy means this same sign-in was let in before.
+  const [allowed, setAllowed] = useState(() => teamsApi.list.last() !== undefined);
 
   const load = useCallback(async () => {
     try {
       const [teams, summary] = await Promise.all([teamsApi.list(), payApi.summary(period.start, period.end)]);
       setData(teams); setPay(summary); setError("");
-    } catch (err) { setError(errorMessage(err, "Could not load teams and pay")); }
+    } catch (err) {
+      // No fresh numbers: do not leave old ones on screen
+      setData(null); setPay(null); setError(errorMessage(err, "Could not load teams and pay"));
+    }
   }, [period.start, period.end]);
   useEffect(() => {
     const auth = getAuthData();
@@ -231,7 +237,7 @@ export default function TeamsPageView() {
   return (
     <AppShell title="Teams and pay" description="Group your chatters into teams, set their commission, and see what each one is owed." actions={allowed && data && addButton}>
       {error && <Notice onRetry={load} className="mb-4">{error}</Notice>}
-      {!allowed || (!data && !error) ? <Loading className="py-10" /> : data && (
+      {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
         <div className="space-y-6">
           <section className="rounded-xl border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-start gap-3">
@@ -243,7 +249,7 @@ export default function TeamsPageView() {
               </div>
               <PeriodPicker value={period} onChange={setPeriod} />
             </div>
-            {!pay ? <Loading className="py-6" /> : pay.chatters.length === 0 ? (
+            {!pay ? <ListSkeleton /> : pay.chatters.length === 0 ? (
               <p className="py-4 text-muted-foreground">No chatters yet. <Link href="/chatters" className="text-brand underline underline-offset-2">Add your first chatter</Link></p>
             ) : (
               <>

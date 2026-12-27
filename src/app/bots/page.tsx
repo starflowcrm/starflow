@@ -7,7 +7,7 @@ import { ArrowDownLeft, ArrowUpRight, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { CardsSkeleton, EmptyState, Notice } from "@/components/ui/states";
 import { channelsApi, errorMessage, getAuthData, type BotStars, type BotsPage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -88,14 +88,20 @@ function BotCard({ bot, rate }: { bot: BotStars; rate: number }) {
 
 export default function BotsPageView() {
   const router = useRouter();
-  const [data, setData] = useState<BotsPage | null>(null);
+  // Money: last time's numbers show only while the fresh ones load. They are asked for again on
+  // every visit, and dropped after anything is saved anywhere (lib/cache.ts).
+  const [data, setData] = useState<BotsPage | null>(() => channelsApi.bots.last() ?? null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // Owners only: nothing on this page is asked for until the role is known
-  const [allowed, setAllowed] = useState(false);
+  // Owners only: nothing on this page is asked for until the role is known.
+  // A kept copy means this same sign-in was let in before.
+  const [allowed, setAllowed] = useState(() => channelsApi.bots.last() !== undefined);
   const load = useCallback(async (fresh = false) => {
     setBusy(true); setError("");
-    try { setData(await channelsApi.bots(fresh)); } catch (err) { setError(errorMessage(err, "Could not read the bots")); }
+    try { setData(await channelsApi.bots(fresh)); } catch (err) {
+      // No fresh numbers: do not leave old ones on screen
+      setData(null); setError(errorMessage(err, "Could not read the bots"));
+    }
     setBusy(false);
   }, []);
   useEffect(() => {
@@ -114,7 +120,7 @@ export default function BotsPageView() {
       actions={allowed && <Button variant="secondary" disabled={busy} onClick={() => load(true)}><RefreshCw className={cn(busy && "animate-spin")} />Read again</Button>}
     >
       {error && <Notice onRetry={() => load(true)} className="mb-4">{error}</Notice>}
-      {!allowed || (!data && !error) ? <Loading className="py-10" /> : data && (
+      {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
         data.bots.length === 0 ? (
           <EmptyState title="No bot set up yet">
             A bot delivers locked media, tips and invoices, and holds the Stars fans pay for them.{" "}

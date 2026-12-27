@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { getAuthData, chattersApi, accountsApi, errorMessage } from "@/lib/api";
+import { freshAnswer, saveNow } from "@/lib/save";
 import { cn } from "@/lib/utils";
 
 interface ChatterAccount {
@@ -73,8 +74,6 @@ export default function ChattersPage() {
 
   const [assignChatter, setAssignChatter] = useState<Chatter | null>(null);
   const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([]);
-  const [assigning, setAssigning] = useState(false);
-  const [assignError, setAssignError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [removing, setRemoving] = useState<Chatter | null>(null);
   const [editing, setEditing] = useState<Chatter | null>(null);
@@ -105,14 +104,18 @@ export default function ChattersPage() {
     } finally { setSavingEdit(false); }
   };
 
-  const setActive = async (chatter: Chatter, active: boolean) => {
-    try {
-      await chattersApi.update(chatter.id, { is_active: active });
-      await loadData();
-    } catch (err) {
-      setLoadError(errorMessage(err, "Could not change that login"));
-    }
-  };
+  // On, off and account ticks show at once and go back if the server says no (lib/save.ts)
+  const patch = (id: number, change: Partial<Chatter>) =>
+    setChatters((prev) => prev.map((c) => (c.id === id ? { ...c, ...change } : c)));
+
+  const setActive = (chatter: Chatter, active: boolean) => saveNow({
+    apply: () => patch(chatter.id, { is_active: active }),
+    send: () => chattersApi.update(chatter.id, { is_active: active }),
+    undo: () => patch(chatter.id, { is_active: chatter.is_active }),
+    saved: active ? `${chatter.name} can sign in again.` : `${chatter.name} is turned off.`,
+    failed: "Could not change that login",
+    refresh: loadData,
+  });
 
   useEffect(() => {
     const authData = getAuthData();
@@ -128,10 +131,11 @@ export default function ChattersPage() {
 
   const loadData = async () => {
     try {
-      const [chattersData, accountsData] = await Promise.all([
+      // Asked again if a save crossed it, so an older answer never paints over a newer change
+      const [chattersData, accountsData] = await freshAnswer(() => Promise.all([
         chattersApi.list(),
         accountsApi.list(),
-      ]);
+      ]));
       setChatters(chattersData);
       setAccounts(accountsData.filter((a: Account) => a.is_active !== false));
       setLoadError("");
@@ -153,17 +157,22 @@ export default function ChattersPage() {
     } finally { setCreating(false); }
   };
 
-  const handleAssign = async () => {
+  const handleAssign = () => {
     if (!assignChatter) return;
-    setAssigning(true);
-    setAssignError("");
-    try {
-      await chattersApi.assign(assignChatter.id, selectedAccountIds);
-      setAssignChatter(null);
-      await loadData();
-    } catch (err) {
-      setAssignError(errorMessage(err, "Could not save the assignments"));
-    } finally { setAssigning(false); }
+    const chatter = assignChatter;
+    const picked: ChatterAccount[] = accounts
+      .filter((a) => selectedAccountIds.includes(a.id))
+      .map((a) => ({ id: a.id, phone: a.phone, display_name: a.display_name }));
+    const viaTeam = chatter.assigned_accounts.filter((a) => a.via_team && !selectedAccountIds.includes(a.id));
+    setAssignChatter(null);
+    saveNow({
+      apply: () => patch(chatter.id, { assigned_accounts: [...picked, ...viaTeam] }),
+      send: () => chattersApi.assign(chatter.id, selectedAccountIds),
+      undo: () => patch(chatter.id, { assigned_accounts: chatter.assigned_accounts }),
+      saved: `Accounts saved for ${chatter.name}.`,
+      failed: "Could not save the assignments",
+      refresh: loadData,
+    });
   };
 
   const handleDelete = async (id: number) => {
@@ -242,8 +251,7 @@ export default function ChattersPage() {
               <Link href="/teams" className="text-brand underline underline-offset-2">Teams and pay</Link> page.
             </p>
           )}
-          {assignError && <Notice>{assignError}</Notice>}
-          <Button onClick={handleAssign} className="w-full" disabled={assigning}>{assigning ? "Saving..." : "Save"}</Button>
+          <Button onClick={handleAssign} className="w-full">Save</Button>
         </DialogContent>
       </Dialog>
 
@@ -321,7 +329,7 @@ export default function ChattersPage() {
                   {chatter.is_active === false ? "Turn on" : "Turn off"}
                 </Button>
                 <Button variant="secondary" size="sm"
-                  onClick={() => { setAssignError(""); setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.filter((a) => !a.via_team).map((a) => a.id)); }}>
+                  onClick={() => { setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.filter((a) => !a.via_team).map((a) => a.id)); }}>
                   Manage accounts
                 </Button>
                 <Button variant="danger" size="sm" onClick={() => setRemoving(chatter)}>Remove</Button>

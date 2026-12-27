@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { Toaster } from "@/components/ui/toaster";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
@@ -60,6 +61,7 @@ export default function RootLayout({
         >
           {children}
           <ImpersonationBanner />
+          <Toaster />
         </ThemeProvider>
         <ServiceWorker />
       </body>

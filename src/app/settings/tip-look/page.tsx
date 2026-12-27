@@ -9,7 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { TipLookPreview, TipThanksPicture, lookProblem, STYLE_NAMES } from "@/components/TipLookPreview";
-import { errorMessage, getAuthData, tipTemplatesApi, type TipLooks, type TipTemplate } from "@/lib/api";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { errorMessage, getAuthData, tipTemplatesApi, type TipLookAccount, type TipLooks, type TipTemplate } from "@/lib/api";
+import { freshAnswer, saveNow, toast } from "@/lib/save";
 
 const card = "rounded-xl border bg-card p-4 md:p-6 space-y-4";
 const hint = "text-xs text-muted-foreground";
@@ -27,10 +29,12 @@ export default function TipLookPage() {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftError, setDraftError] = useState("");
+  const [removing, setRemoving] = useState<TipTemplate | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setLooks(await tipTemplatesApi.list());
+      // Asked again if a save crossed it, so an older answer never paints over a newer change
+      setLooks(await freshAnswer(() => tipTemplatesApi.list()));
     } catch (err) {
       setMessage({ tone: "error", text: errorMessage(err, "Could not load the tip looks") });
     }
@@ -41,16 +45,25 @@ export default function TipLookPage() {
     load();
   }, [router, load]);
 
-  const save = async (work: () => Promise<unknown>, done: string) => {
-    setBusy(true); setMessage(null);
-    try {
-      await work();
-      await load();
-      setMessage({ tone: "success", text: done });
-    } catch (err) {
-      setMessage({ tone: "error", text: errorMessage(err, "That was not saved. Try again.") });
-    } finally { setBusy(false); }
+  // These show at once and go back if the server says no (lib/save.ts)
+  const change = (next: (l: TipLooks) => TipLooks, send: () => Promise<unknown>, saved: string) => {
+    if (!looks) return;
+    const before = looks;
+    setMessage(null);
+    saveNow({ apply: () => setLooks(next(before)), send, undo: () => { setLooks(before); load(); }, saved, refresh: load });
   };
+  const setAgencyDefault = (key: string, saved: string) => change(
+    l => ({ ...l, agency_default: key, accounts: l.accounts.map(a => (a.own ? a : { ...a, default: key })) }),
+    () => tipTemplatesApi.setDefaults({ agency_default: key }), saved);
+  const setLocked = (on: boolean) => change(
+    l => ({ ...l, locked: on }), () => tipTemplatesApi.setDefaults({ locked: on }),
+    on ? "Locked. Chatters now send the default look only." : "Unlocked. Chatters can pick a look per send.");
+  const setAccountDefault = (a: TipLookAccount, key: string) => change(
+    l => ({ ...l, accounts: l.accounts.map(x => (x.id === a.id ? { ...x, own: key || null, default: key || l.agency_default } : x)) }),
+    () => tipTemplatesApi.setDefaults({ account_id: a.id, account_default: key }), `Saved for ${a.name}.`);
+  const removeTemplate = (t: TipTemplate) => change(
+    l => ({ ...l, templates: l.templates.filter(x => x.key !== t.key) }),
+    () => tipTemplatesApi.remove(t.id!), "Template deleted.");
 
   const byKey = (key: string) => looks?.templates.find(t => t.key === key);
   const startFrom = (t: TipTemplate) => {
@@ -79,7 +92,7 @@ export default function TipLookPage() {
       if (draft.thanksFile && saved.id) await tipTemplatesApi.uploadImage(saved.id, "thanks", draft.thanksFile);
       setDraft(null);
       await load();
-      setMessage({ tone: "success", text: `Saved "${saved.name}". You can now set it as a default below.` });
+      toast(`Saved "${saved.name}". You can now set it as a default.`);
     } catch (err) {
       setDraftError(errorMessage(err, "The template was not saved. Try again."));
     } finally { setBusy(false); }
@@ -109,14 +122,14 @@ export default function TipLookPage() {
                 <div className="space-y-1.5">
                   <Label htmlFor="agency-default">Default for the whole agency</Label>
                   <Select id="agency-default" value={looks.agency_default} disabled={!edit || busy}
-                    onChange={e => save(() => tipTemplatesApi.setDefaults({ agency_default: e.target.value }), "Agency default saved.")}>
+                    onChange={e => setAgencyDefault(e.target.value, "Agency default saved.")}>
                     {options()}
                   </Select>
                   <p className={hint}>What is this: every creator account uses this look unless you give it its own below. New accounts start on it.</p>
                 </div>
                 <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3">
                   <input type="checkbox" checked={looks.locked} disabled={!edit || busy}
-                    onChange={e => save(() => tipTemplatesApi.setDefaults({ locked: e.target.checked }), e.target.checked ? "Locked. Chatters now send the default look only." : "Unlocked. Chatters can pick a look per send.")}
+                    onChange={e => setLocked(e.target.checked)}
                     className="mt-0.5 h-5 w-5 shrink-0 accent-[hsl(var(--primary))]" />
                   <span className="min-w-0">
                     <span className="block font-medium">Lock the look for chatters</span>
@@ -138,7 +151,7 @@ export default function TipLookPage() {
                         <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3">
                           <span className="min-w-0 truncate font-medium md:w-56">{a.name}</span>
                           <Select aria-label={`Tip look for ${a.name}`} value={a.own && byKey(a.own) ? a.own : ""} disabled={!edit || busy} className="md:max-w-xs"
-                            onChange={e => save(() => tipTemplatesApi.setDefaults({ account_id: a.id, account_default: e.target.value }), `Saved for ${a.name}.`)}>
+                            onChange={e => setAccountDefault(a, e.target.value)}>
                             <option value="">Follow the agency default ({byKey(looks.agency_default)?.name})</option>
                             {options(a.id)}
                           </Select>
@@ -189,7 +202,7 @@ export default function TipLookPage() {
                         <div className="flex flex-wrap gap-2">
                           {looks.agency_default !== t.key && !t.account_id && (
                             <Button type="button" variant="outline" size="sm" disabled={busy}
-                              onClick={() => save(() => tipTemplatesApi.setDefaults({ agency_default: t.key }), `${t.name} is now the agency default.`)}>
+                              onClick={() => setAgencyDefault(t.key, `${t.name} is now the agency default.`)}>
                               Use as default
                             </Button>
                           )}
@@ -198,7 +211,7 @@ export default function TipLookPage() {
                           </Button>
                           {!t.builtin && t.id && (
                             <Button type="button" variant="ghost" size="sm" disabled={busy}
-                              onClick={() => { if (window.confirm(`Delete "${t.name}"? Accounts using it go back to the agency default.`)) save(() => tipTemplatesApi.remove(t.id!), "Template deleted."); }}>
+                              onClick={() => setRemoving(t)}>
                               Delete
                             </Button>
                           )}
@@ -212,6 +225,15 @@ export default function TipLookPage() {
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!removing}
+        title={`Delete "${removing?.name ?? "template"}"?`}
+        description="Accounts using it go back to the agency default."
+        confirmLabel="Delete"
+        onConfirm={async () => { if (removing) removeTemplate(removing); }}
+        onClose={() => setRemoving(null)}
+      />
 
       <Dialog open={!!draft} onOpenChange={o => { if (!o) setDraft(null); }}>
         <DialogContent className="space-y-4 md:max-w-lg">

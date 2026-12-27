@@ -4,12 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/shell/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { clearAuth, errorMessage, getAuthData, setAuthData, settingsApi } from "@/lib/api";
+import { toast } from "@/lib/save";
 
 interface Profile {
   role: string; name: string; email: string; agency_name: string; kind: string;
@@ -32,6 +34,7 @@ export default function SettingsPage() {
   const [audit, setAudit] = useState<AuditRow[] | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [askSignOut, setAskSignOut] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -52,13 +55,14 @@ export default function SettingsPage() {
     load();
   }, [router, load]);
 
+  // These wait for the server. The answer shows by the thumb, not at the top of a long page.
   const run = async (work: () => Promise<string>) => {
     setBusy(true);
     setMessage(null);
     try {
-      setMessage({ tone: "success", text: await work() });
+      toast(await work());
     } catch (err) {
-      setMessage({ tone: "error", text: errorMessage(err, "Something went wrong") });
+      toast(errorMessage(err, "Something went wrong"), "error");
     } finally {
       setBusy(false);
     }
@@ -150,16 +154,7 @@ export default function SettingsPage() {
               <p className="text-muted-foreground">
                 Starflow does not keep a list of each device yet. If you lost a phone or shared a password, sign out everywhere: every device, this one included, has to sign in again.
               </p>
-              <Button variant="secondary" disabled={busy} className="max-md:w-full" onClick={async () => {
-                if (!window.confirm("Sign out of every device, including this one?")) return;
-                try {
-                  await settingsApi.logoutEverywhere();
-                  clearAuth();
-                  router.push("/login");
-                } catch (err) {
-                  setMessage({ tone: "error", text: errorMessage(err, "Could not sign out") });
-                }
-              }}>Log out everywhere</Button>
+              <Button variant="secondary" disabled={busy} className="max-md:w-full" onClick={() => setAskSignOut(true)}>Log out everywhere</Button>
             </section>
 
             {isAgency && (
@@ -216,6 +211,22 @@ export default function SettingsPage() {
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={askSignOut}
+        title="Sign out of every device?"
+        description="This one included. Every device has to sign in again."
+        confirmLabel="Log out everywhere"
+        onConfirm={async () => {
+          try {
+            await settingsApi.logoutEverywhere();
+            clearAuth();
+            router.push("/login");
+          } catch (err) {
+            toast(errorMessage(err, "Could not sign out"), "error");
+          }
+        }}
+        onClose={() => setAskSignOut(false)}
+      />
     </AppShell>
   );
 }

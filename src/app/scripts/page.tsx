@@ -12,6 +12,8 @@ import {
   errorMessage, getAuthData, scriptsApi, vaultApi,
   type FaqGroup, type Script, type ScriptBody, type ScriptLibrary, type ScriptNumbers, type ScriptStep, type ScriptVariant,
 } from "@/lib/api";
+import { freshAnswer, saveNow } from "@/lib/save";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { cn } from "@/lib/utils";
 
 type Tab = "all" | "message" | "sequence" | "faq" | "finder";
@@ -45,7 +47,11 @@ export default function ScriptsPage() {
   const [owner, setOwner] = useState(false);
 
   const load = useCallback(async () => {
-    try { setLib(await scriptsApi.library()); setError(""); } catch (err) { setError(errorMessage(err, "Could not load scripts")); }
+    try {
+      // Asked again if a save crossed it, so an older answer never paints over a newer change
+      setLib(await freshAnswer(() => scriptsApi.library()));
+      setError("");
+    } catch (err) { setError(errorMessage(err, "Could not load scripts")); }
   }, []);
 
   useEffect(() => {
@@ -70,15 +76,54 @@ export default function ScriptsPage() {
     return list;
   }, [lib, q, tab, folder, scope, show]);
 
-  const act = async (fn: () => Promise<unknown>) => {
-    try { await fn(); await load(); } catch (err) { setError(errorMessage(err, "That did not work")); }
+  // Stars, archive, order and the edit ticks show at once and go back if the server says no (lib/save.ts)
+  const patch = (id: number, change: Partial<Script>) =>
+    setLib((l) => l && { ...l, scripts: l.scripts.map((s) => (s.id === id ? { ...s, ...change } : s)) });
+  const star = (s: Script) => saveNow({
+    apply: () => patch(s.id, { favorite: !s.favorite }),
+    send: () => scriptsApi.favorite(s.id, !s.favorite),
+    undo: () => patch(s.id, { favorite: s.favorite }),
+    failed: "The star was not saved. Try again.",
+    refresh: load,
+  });
+  const archive = (s: Script) => saveNow({
+    apply: () => patch(s.id, { archived: !s.archived }),
+    send: () => scriptsApi.archive(s.id, !s.archived),
+    undo: () => patch(s.id, { archived: s.archived }),
+    saved: s.archived ? `Brought back "${s.name}".` : `Archived "${s.name}".`,
+    refresh: load,
+  });
+  const reorder = (ids: number[]) => {
+    if (!lib) return;
+    const before = lib.scripts;
+    const byId = new Map(before.map((s) => [s.id, s]));
+    saveNow({
+      apply: () => setLib((l) => l && { ...l, scripts: ids.flatMap((id) => byId.get(id) ?? []) }),
+      send: () => scriptsApi.reorder(ids),
+      undo: () => { setLib((l) => l && { ...l, scripts: before }); load(); },
+      failed: "The new order was not saved. Try again.",
+      refresh: load,
+    });
+  };
+  // A copy needs its number from the server, so it shows when the server answers
+  const duplicate = (s: Script) => saveNow({
+    apply: () => {},
+    send: () => scriptsApi.duplicate(s.id),
+    undo: () => {},
+    saved: `Copied "${s.name}".`,
+    after: (copy) => setLib((l) => l && (l.scripts.some((x) => x.id === copy.id) ? l : { ...l, scripts: l.scripts.flatMap((x) => (x.id === s.id ? [x, copy] : [x])) })),
+    refresh: load,
+  });
+  const setCanEdit = (chatter: { id: number; can_edit: boolean }, on: boolean) => {
+    const tick = (value: boolean) => setLib((l) => l && { ...l, team: (l.team ?? []).map((c) => (c.id === chatter.id ? { ...c, can_edit: value } : c)) });
+    saveNow({ apply: () => tick(on), send: () => scriptsApi.setPermission(chatter.id, on), undo: () => tick(chatter.can_edit), refresh: load });
   };
   const drop = (onto: number) => {
     if (drag === null || drag === onto || !lib) return;
     const ids = lib.scripts.map((s) => s.id).filter((id) => id !== drag);
     ids.splice(ids.indexOf(onto), 0, drag);
     setDrag(null);
-    act(() => scriptsApi.reorder(ids));
+    reorder(ids);
   };
   // Phones have no drag: move a script one place up or down among the rows on screen
   const nudge = (id: number, by: -1 | 1) => {
@@ -89,7 +134,7 @@ export default function ScriptsPage() {
     const ids = lib.scripts.map((s) => s.id);
     const a = ids.indexOf(id), b = ids.indexOf(other.id);
     [ids[a], ids[b]] = [ids[b], ids[a]];
-    act(() => scriptsApi.reorder(ids));
+    reorder(ids);
   };
   const exportCsv = async () => {
     try {
@@ -169,7 +214,7 @@ export default function ScriptsPage() {
                           <span className="text-xs text-muted-foreground">{[s.folder, accountName(s.account_id), ...s.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ")}</span>
                         </button>
                         <Button variant="ghost" size="icon" className="max-md:ml-auto" aria-label={s.favorite ? "Remove from my favorites" : "Add to my favorites"} aria-pressed={s.favorite}
-                          onClick={() => act(() => scriptsApi.favorite(s.id, !s.favorite))}>
+                          onClick={() => star(s)}>
                           <Star className={cn(s.favorite && "fill-primary text-primary")} />
                         </Button>
                         {canEdit && (
@@ -182,9 +227,9 @@ export default function ScriptsPage() {
                         )}
                         {canEdit && (
                           <>
-                            <Button variant="ghost" size="icon" aria-label="Duplicate" title="Duplicate" onClick={() => act(() => scriptsApi.duplicate(s.id))}><Copy /></Button>
+                            <Button variant="ghost" size="icon" aria-label="Duplicate" title="Duplicate" onClick={() => duplicate(s)}><Copy /></Button>
                             <Button variant="ghost" size="icon" aria-label={s.archived ? "Bring back" : "Archive"} title={s.archived ? "Bring back" : "Archive"}
-                              onClick={() => act(() => scriptsApi.archive(s.id, !s.archived))}><Archive /></Button>
+                              onClick={() => archive(s)}><Archive /></Button>
                           </>
                         )}
                       </li>
@@ -209,7 +254,7 @@ export default function ScriptsPage() {
                   {(lib.team ?? []).map((c) => (
                     <li key={c.id}>
                       <label className="flex min-h-11 items-center gap-3">
-                        <input type="checkbox" className="h-5 w-5 accent-[var(--primary)]" checked={c.can_edit} onChange={(e) => act(() => scriptsApi.setPermission(c.id, e.target.checked))} />
+                        <input type="checkbox" className="h-5 w-5 accent-[var(--primary)]" checked={c.can_edit} onChange={(e) => setCanEdit(c, e.target.checked)} />
                         {c.name}
                       </label>
                     </li>
@@ -325,9 +370,11 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
     setBusy(true);
     try { await fn(); onSaved(); } catch (err) { setError(errorMessage(err, "That did not work")); setBusy(false); }
   };
+  const [askDelete, setAskDelete] = useState(false);
 
   const isSeq = body.kind === "sequence";
   return (
+    <>
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader><DialogTitle>{id ? (canEdit ? "Edit script" : body.name) : "New script"}</DialogTitle></DialogHeader>
@@ -485,11 +532,20 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
                 {lib.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </Select>
             )}
-            {id && <Button variant="danger" onClick={() => window.confirm("Delete this script for good? Its past numbers are kept.") && run(() => scriptsApi.remove(id))}><Trash2 />Delete</Button>}
+            {id && <Button variant="danger" onClick={() => setAskDelete(true)}><Trash2 />Delete</Button>}
           </div>
         )}
       </DialogContent>
     </Dialog>
+    <ConfirmDialog
+      open={askDelete}
+      title="Delete this script for good?"
+      description="Its past numbers are kept."
+      confirmLabel="Delete"
+      onConfirm={async () => { if (id) await run(() => scriptsApi.remove(id)); }}
+      onClose={() => setAskDelete(false)}
+    />
+    </>
   );
 }
 

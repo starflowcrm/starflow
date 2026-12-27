@@ -249,6 +249,18 @@ export default function InboxPage() {
       try { sessionStorage.setItem(draftsKey, JSON.stringify(Array.from(drafts))); } catch { /* no storage here: the drafts still live in memory */ }
     }, 300);
   };
+  // Written at once, without the short wait, when the page is about to go away (the sign-in
+  // ran out, the tab closes): a half-typed message is still there after signing in again.
+  const saveDraftsNow = useCallback(() => {
+    if (draftsTimerRef.current) { clearTimeout(draftsTimerRef.current); draftsTimerRef.current = null; }
+    if (!draftsKey) return;
+    try { sessionStorage.setItem(draftsKey, JSON.stringify(Array.from(draftsRef.current))); } catch { /* no storage here */ }
+  }, [draftsKey]);
+  useEffect(() => {
+    const offRefused = starflowWS.on("auth_failed", saveDraftsNow);
+    window.addEventListener("pagehide", saveDraftsNow);
+    return () => { offRefused(); window.removeEventListener("pagehide", saveDraftsNow); };
+  }, [saveDraftsNow]);
   // The words in the box at the moment the locked media or tip window was opened
   const [presetWords, setPresetWords] = useState("");
   const openLocked = () => { setPresetWords(draftRef.current); setLockedModalOpen(true); };

@@ -97,12 +97,26 @@ async function readError(res: Response): Promise<string> {
   return `Request failed: ${res.status}`;
 }
 
-function handleExpiredSession(): never {
+// Left for the sign in page, so it can say why the user landed there
+export const SIGNED_OUT_KEY = "starflow_signed_out";
+
+/** The sign-in is no longer valid: back to the sign in page, which says so. */
+export function leaveSignedOut() {
   const target = getImpersonation() ? "/admin/agencies" : "/login";
+  if (target === "/login") {
+    try { sessionStorage.setItem(SIGNED_OUT_KEY, "1"); } catch { /* no storage here: the page still opens */ }
+  }
   clearAuth();
   window.location.href = target;
+}
+
+function handleExpiredSession(): never {
+  leaveSignedOut();
   throw new Error("Your session has expired. Please sign in again.");
 }
+
+/** One ordinary request, to see if the sign-in still holds. A refusal sends the user to sign in. */
+export const checkSignIn = (): Promise<unknown> => request("/accounts/");
 
 async function send(path: string, options: RequestInit): Promise<Response> {
   try {

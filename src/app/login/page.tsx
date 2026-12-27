@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Notice } from "@/components/ui/states";
-import { authApi, getAuthData, setAuthData } from "@/lib/api";
+import { authApi, getAuthData, setAuthData, SIGNED_OUT_KEY } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -17,6 +17,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Sent here because the sign-in ran out (lib/api.ts): say so, once
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => {
+    try {
+      if (!sessionStorage.getItem(SIGNED_OUT_KEY)) return;
+      sessionStorage.removeItem(SIGNED_OUT_KEY);
+      setSignedOut(true);
+    } catch { /* no storage here */ }
+  }, []);
 
   // Already signed in: skip the form
   useEffect(() => { if (getAuthData()?.token) router.replace("/inbox"); }, [router]);
@@ -40,6 +50,7 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Welcome back" description="Sign in to your Starflow inbox.">
       <form onSubmit={handleSubmit} className="space-y-4">
+        {signedOut && !error && <Notice tone="info">You were signed out because your login is no longer valid. Sign in again to carry on. A message you were typing in the inbox is kept.</Notice>}
         {error && <Notice>{error}</Notice>}
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>

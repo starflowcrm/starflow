@@ -9,7 +9,27 @@ const POLICY_VIOLATION = 1008;
 // Back on a tab that was hidden for longer than this: catch up without waiting for the link to notice
 const AWAY_LIMIT_MS = 30000;
 
-export type WSStatus = "connecting" | "online" | "offline";
+// "signed_out": the server refused the sign-in, so reconnecting by itself cannot work
+export type WSStatus = "connecting" | "online" | "offline" | "signed_out";
+
+/**
+ * What a page does when the live link says the sign-in was refused ("auth_failed").
+ * First time: one ordinary request. If the sign-in really is over, that request is refused too
+ * and the user lands on the sign in page (lib/api.ts); otherwise the link is tried once more.
+ * Refused again right after: sign in again.
+ */
+export async function settleRefusal(again: boolean, ask: () => Promise<unknown>, signIn: () => void, reconnect: () => void) {
+  if (again) {
+    signIn();
+    return;
+  }
+  try {
+    await ask();
+  } catch {
+    // Refused: the user is already on the way to sign in. No network: the link keeps trying.
+  }
+  reconnect();
+}
 
 class StarflowWS {
   private ws: WebSocket | null = null;
@@ -19,6 +39,8 @@ class StarflowWS {
   private token: string | null = null;
   private attempts = 0;
   private wasOnline = false;
+  // Sign-ins refused in a row. Back to 0 once one is accepted.
+  private refusals = 0;
   private hiddenAt = 0;
   status: WSStatus = "offline";
 
@@ -30,7 +52,8 @@ class StarflowWS {
     ) {
       return;
     }
-    if (this.token !== token) this.wasOnline = false;
+    // After a refusal the token is empty: the page still has to catch up once the link is back
+    if (this.token !== null && this.token !== token) this.wasOnline = false;
     this.token = token;
     this.attempts = 0;
     window.addEventListener("online", this.retryNow);
@@ -103,6 +126,7 @@ class StarflowWS {
         }
         if (data.type === "ready") {
           this.attempts = 0;
+          this.refusals = 0;
           this.setStatus("online");
           if (this.wasOnline) this.emit("reconnected", { type: "reconnected" });
           this.wasOnline = true;
@@ -114,9 +138,12 @@ class StarflowWS {
       socket.onclose = (event) => {
         this.closeSocket();
         if (event.code === POLICY_VIOLATION) {
-          // The server refused the token; retrying with it cannot work
+          // The server refused the token; retrying with it cannot work. Say so, so the page
+          // can check the sign-in and send the user to sign in instead of waiting forever.
           this.token = null;
-          this.setStatus("offline");
+          this.refusals += 1;
+          this.setStatus("signed_out");
+          this.emit("auth_failed", { type: "auth_failed", again: this.refusals > 1 });
           return;
         }
         this.scheduleReconnect();
@@ -185,6 +212,7 @@ class StarflowWS {
     }
     this.token = null;
     this.wasOnline = false;
+    this.refusals = 0;
     this.closeSocket();
     this.setStatus("offline");
   }

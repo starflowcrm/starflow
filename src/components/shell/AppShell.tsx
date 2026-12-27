@@ -32,9 +32,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SideNav, TabBar, tabClass, type NavItem } from "@/components/shell/NavLinks";
 import { InstallHint } from "@/components/shell/InstallHint";
-import { accountsApi, clearAuth, getAuthData, getImpersonation, type AuthData } from "@/lib/api";
+import { accountsApi, checkSignIn, clearAuth, getAuthData, getImpersonation, leaveSignedOut, type AuthData } from "@/lib/api";
 import { disablePush } from "@/lib/push";
-import { starflowWS, type WSStatus } from "@/lib/ws";
+import { settleRefusal, starflowWS, type WSStatus } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 
 // Every page renders its own shell, so the shell mounts again on each page change.
@@ -84,6 +84,7 @@ const STATUS_TEXT: Record<WSStatus, string> = {
   online: "Connected",
   connecting: "Connecting...",
   offline: "Offline, reconnecting...",
+  signed_out: "Signed out, please log in again",
 };
 
 /** The live connection as a small dot, with words beside it unless compact. */
@@ -178,6 +179,15 @@ export function AppShell({
     shellReady = true;
     setAuth(getAuthData());
   }, []);
+
+  // The live link says the server refused the sign-in. One ordinary request shows if it is
+  // really over (then the sign in page opens with a message); if not, the link is tried once more.
+  useEffect(() => starflowWS.on("auth_failed", (data) => {
+    const token = getAuthData()?.token;
+    settleRefusal(data.again === true, checkSignIn, leaveSignedOut, () => {
+      if (token && getAuthData()?.token === token) starflowWS.connect(token);
+    });
+  }), []);
 
   const logout = async () => {
     // While still signed in: stop push to this device for this login

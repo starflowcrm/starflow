@@ -8,22 +8,24 @@ import { cn } from "@/lib/utils";
 /** A vault item's small preview, fetched only when it scrolls into view. */
 export function useVaultThumb<T extends HTMLElement>(itemId: number) {
   const ref = useRef<T>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  // One fetched before is shown at once. vaultApi keeps them for the sign-in, so nothing is revoked here.
+  const [url, setUrl] = useState<string | null>(() => vaultApi.thumbLast(itemId));
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    let made: string | null = null;
+    const known = vaultApi.thumbLast(itemId);
+    setUrl(known);
+    if (!el || known) return;
     let gone = false;
     const watcher = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       watcher.disconnect();
       vaultApi.thumbUrl(itemId)
-        .then((next) => { if (gone) URL.revokeObjectURL(next); else { made = next; setUrl(next); } })
+        .then((next) => { if (!gone) setUrl(next); })
         .catch(() => { /* the icon stays */ });
     });
     watcher.observe(el);
-    return () => { gone = true; watcher.disconnect(); if (made) URL.revokeObjectURL(made); };
+    return () => { gone = true; watcher.disconnect(); };
   }, [itemId]);
 
   return { ref, url };

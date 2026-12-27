@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyState, Loading, Notice } from "@/components/ui/states";
+import { EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
 import { getAuthData, clearAuth, errorMessage, vaultApi } from "@/lib/api";
+import { freshAnswer, saveNow, toast } from "@/lib/save";
 import { cn } from "@/lib/utils";
 
 interface VaultItem {
@@ -396,21 +397,34 @@ export default function AccountVaultPage() {
   }, [router]);
 
 
+  // Each folder's last list, so a folder click shows its items at once. The
+  // loader shows on the first load only: after that the list is changed in place.
+  const seen = useRef(new Map<number | null, VaultItem[]>());
+  const folderNow = useRef<number | null>(null);
+  folderNow.current = activeFolderFilter;
+
   async function loadVault() {
+    const folder = folderNow.current;
     try {
-      setLoading(true);
       setError("");
       const params = new URLSearchParams();
       params.set("account_id", String(accountId));
-      if (activeFolderFilter) params.set("folder_id", String(activeFolderFilter));
-      const res = await authFetch(`/vault/?${params.toString()}`);
-      if (res.status === 401) {
+      if (folder) params.set("folder_id", String(folder));
+      // Asked again if a save crossed it, so an older answer never paints over a newer change
+      const data = await freshAnswer(async () => {
+        const res = await authFetch(`/vault/?${params.toString()}`);
+        if (res.status === 401) return null;
+        if (!res.ok) throw await failure(res, "Failed to load vault");
+        return res.json();
+      });
+      if (!data) {
         clearAuth();
         router.replace("/login");
         return;
       }
-      if (!res.ok) throw await failure(res, "Failed to load vault");
-      const data = await res.json();
+      seen.current.set(folder, data.items || []);
+      // The answer for a folder that is no longer the open one is kept, not shown
+      if (folder !== folderNow.current) return;
       setItems(data.items || []);
       setFolders(data.folders || []);
     } catch (err) {
@@ -418,6 +432,27 @@ export default function AccountVaultPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  /** After an upload or a folder change the kept lists are out of date */
+  function reloadAll() {
+    seen.current.clear();
+    return loadVault();
+  }
+
+  function pickFolder(id: number | null) {
+    if (id === activeFolderFilter) return;
+    const all = seen.current.get(null) ?? (activeFolderFilter === null ? items : undefined);
+    const known = seen.current.get(id) ?? (id === null ? undefined : all?.filter((x) => x.folder_id === id));
+    if (known) setItems(known);
+    setActiveFolderFilter(id);
+  }
+
+  /** Change the list on screen and the kept lists the same way */
+  function patchLists(change: (list: VaultItem[], folder: number | null) => VaultItem[]) {
+    const open = folderNow.current;
+    seen.current.forEach((list, folder) => seen.current.set(folder, change(list, folder)));
+    setItems((list) => change(list, open));
   }
 
   useEffect(() => {
@@ -446,20 +481,22 @@ export default function AccountVaultPage() {
     return (data.folders || []) as VaultFolder[];
   }
 
+  const folderMoves = useRef(0);
   async function commitFolderMove(draggedId: number, target: DropTarget) {
     const moved = applyFolderMove(folders, draggedId, target);
     if (!moved || layoutKey(moved) === layoutKey(folders)) return;
 
     const previousFolders = folders;
-    setFolders(moved);
+    const move = ++folderMoves.current;
     setError("");
-    try {
-      const canonical = await persistFolderLayout(moved);
-      setFolders(canonical);
-    } catch (err) {
-      setFolders(previousFolders);
-      setError(err instanceof Error ? err.message : "Failed to save folder order");
-    }
+    await saveNow({
+      apply: () => setFolders(moved),
+      send: () => persistFolderLayout(moved),
+      undo: () => { if (move === folderMoves.current) setFolders(previousFolders); else reloadAll(); },
+      failed: "Failed to save folder order",
+      // The server's own numbering, unless a newer move is already on screen
+      after: (canonical) => { if (move === folderMoves.current) setFolders(canonical); },
+    });
   }
 
   function handleDragStart(folderId: number, e: React.DragEvent<HTMLElement>) {
@@ -561,7 +598,7 @@ export default function AccountVaultPage() {
       setSaving(false);
       setFileCount(0);
       if (fileRef.current) fileRef.current.value = "";
-      if (done > 0) await loadVault();
+      if (done > 0) await reloadAll();
     }
   }
 
@@ -574,9 +611,13 @@ export default function AccountVaultPage() {
     setSaving(true);
     setError("");
     try {
-      await vaultApi.update(editing.id, { name: editName.trim(), default_star_price: stars });
+      const id = editing.id;
+      const nextName = editName.trim();
+      await vaultApi.update(id, { name: nextName, default_star_price: stars });
+      patchLists((list) => list.map((x) => (x.id === id ? { ...x, name: nextName, default_star_price: stars } : x)));
       setEditing(null);
-      await loadVault();
+      toast("Saved.");
+      loadVault();
     } catch (err) {
       setError(errorMessage(err, "Could not save the change"));
     } finally {
@@ -601,7 +642,7 @@ export default function AccountVaultPage() {
       setNewFolderName("");
       setNewFolderParentId("");
       setFolderOpen(false);
-      await loadVault();
+      await reloadAll();
     } catch (err) {
       setError(errorMessage(err, "Failed to create folder"));
     } finally {
@@ -634,32 +675,48 @@ export default function AccountVaultPage() {
         throw new Error(body.detail || "Failed to delete folder");
       }
       if (activeFolderFilter === folderId) setActiveFolderFilter(null);
-      await loadVault();
+      await reloadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete folder");
     }
   }
 
-  async function moveItem(itemId: number, folderId: string) {
-    const form = new FormData();
-    if (folderId) form.append("folder_id", folderId);
-    try {
-      const res = await authFetch(`/vault/${itemId}/move`, { method: "POST", body: form });
-      if (!res.ok) throw await failure(res, "Failed to move item");
-      await loadVault();
-    } catch (err) {
-      setError(errorMessage(err, "Failed to move item"));
-    }
+  // Moves and deletes change the list at once and go back if the server says no
+  function moveItem(item: VaultItem, folderId: string) {
+    const to = folderId ? Number(folderId) : null;
+    const moved = { ...item, folder_id: to };
+    const before = { shown: items, seen: new Map(seen.current) };
+    saveNow({
+      apply: () => patchLists((list, folder) => {
+        if (folder !== null && folder !== to) return list.filter((x) => x.id !== item.id);
+        return list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? moved : x)) : [...list, moved];
+      }),
+      send: async () => {
+        const form = new FormData();
+        if (folderId) form.append("folder_id", folderId);
+        const res = await authFetch(`/vault/${item.id}/move`, { method: "POST", body: form });
+        if (!res.ok) throw await failure(res, "Failed to move item");
+      },
+      undo: () => { seen.current = before.seen; setItems(before.shown); loadVault(); },
+      saved: to ? `Moved to ${folders.find((f) => f.id === to)?.name ?? "the folder"}.` : "Moved out of its folder.",
+      failed: "Failed to move item",
+      refresh: loadVault,
+    });
   }
 
-  async function deleteItem(id: number) {
-    try {
-      const res = await authFetch(`/vault/${id}`, { method: "DELETE" });
-      if (!res.ok) throw await failure(res, "Failed to delete item");
-      await loadVault();
-    } catch (err) {
-      setError(errorMessage(err, "Failed to delete item"));
-    }
+  function deleteItem(id: number, itemName: string) {
+    const before = { shown: items, seen: new Map(seen.current) };
+    saveNow({
+      apply: () => patchLists((list) => list.filter((x) => x.id !== id)),
+      send: async () => {
+        const res = await authFetch(`/vault/${id}`, { method: "DELETE" });
+        if (!res.ok) throw await failure(res, "Failed to delete item");
+      },
+      undo: () => { seen.current = before.seen; setItems(before.shown); loadVault(); },
+      saved: `Deleted ${itemName}.`,
+      failed: "Failed to delete item",
+      refresh: loadVault,
+    });
   }
 
   const uploadButton = canEdit ? <Button onClick={() => { setError(""); setUploadOpen(true); }}><Upload />Upload</Button> : undefined;
@@ -688,7 +745,7 @@ export default function AccountVaultPage() {
           <button
             type="button"
             aria-pressed={activeFolderFilter === null}
-            onClick={() => setActiveFolderFilter(null)}
+            onClick={() => pickFolder(null)}
             onDragOver={handleRootDragOver}
             onDragLeave={() => setRootDropActive(false)}
             onDrop={handleRootDrop}
@@ -708,7 +765,7 @@ export default function AccountVaultPage() {
             activeFolderId={activeFolderFilter}
             draggingFolderId={draggingFolderId}
             dropPreview={dropPreview}
-            onSelect={setActiveFolderFilter}
+            onSelect={pickFolder}
             onDelete={(id) => setRemoving({ kind: "folder", id, name: folders.find((f) => f.id === id)?.name ?? "this folder" })}
             onMove={handleMoveFolder}
             onDragStart={handleDragStart}
@@ -734,7 +791,7 @@ export default function AccountVaultPage() {
           </div>
 
           {loading ? (
-            <Loading />
+            <ListSkeleton rows={4} />
           ) : items.length === 0 ? (
             <div className="rounded-xl border bg-card">
               <EmptyState art="empty-vault" title={activeFolderFilter ? "This folder is empty" : "Your vault is empty"} action={uploadButton}>
@@ -756,7 +813,7 @@ export default function AccountVaultPage() {
                     {canEdit && <><Select
                       aria-label={`Folder for ${item.name}`}
                       value={item.folder_id ?? ""}
-                      onChange={(e) => moveItem(item.id, e.target.value)}
+                      onChange={(e) => moveItem(item, e.target.value)}
                       className="max-md:order-last md:w-44"
                     >
                       <option value="">No folder</option>
@@ -889,7 +946,7 @@ export default function AccountVaultPage() {
         confirmLabel="Delete"
         onConfirm={async () => {
           if (removing?.kind === "folder") await handleDeleteFolder(removing.id);
-          else if (removing) await deleteItem(removing.id);
+          else if (removing) deleteItem(removing.id, removing.name);
         }}
         onClose={() => setRemoving(null)}
       />

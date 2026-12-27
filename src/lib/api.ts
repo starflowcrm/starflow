@@ -48,6 +48,7 @@ export function openImpersonation(data: AuthData): boolean {
 export function endImpersonation() {
   sessionStorage.removeItem(IMPERSONATION_KEY);
   emptyCache();
+  emptyThumbs();
 }
 
 function getToken(): string | null {
@@ -64,10 +65,12 @@ export function setAuthData(data: AuthData) {
   localStorage.setItem("starflow_token", data.token);
   localStorage.setItem("starflow_auth", JSON.stringify(data));
   emptyCache();
+  emptyThumbs();
 }
 
 export function clearAuth() {
   emptyCache();
+  emptyThumbs();
   if (getImpersonation()) {
     endImpersonation();
     return;
@@ -428,6 +431,22 @@ export const scriptsApi = {
 };
 
 // Vault
+// Vault previews already fetched, so a list that is drawn again does not ask for
+// them a second time. They belong to one sign-in, like the answers in cache.ts.
+let thumbsOwner: string | null = null;
+const thumbs = new Map<number, Promise<string>>();
+const thumbUrls = new Map<number, string>();
+function emptyThumbs() {
+  thumbUrls.forEach((url) => URL.revokeObjectURL(url));
+  thumbUrls.clear();
+  thumbs.clear();
+}
+function thumbsFor(owner: string | null) {
+  if (owner === thumbsOwner) return;
+  thumbsOwner = owner;
+  emptyThumbs();
+}
+
 export const vaultApi = {
   list: (accountId?: number) =>
     request(accountId ? `/vault/?account_id=${accountId}` : "/vault/"),
@@ -436,14 +455,33 @@ export const vaultApi = {
     request(`/vault/${id}`, { method: "DELETE" }),
   update: (id: number, data: { name?: string; default_star_price?: number }) =>
     request(`/vault/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-  /** A small preview as a local object URL. The caller revokes it. */
-  thumbUrl: async (id: number): Promise<string> => {
-    const token = getToken();
-    const res = await send(`/vault/${id}/thumb`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) throw new Error("No preview yet");
-    return URL.createObjectURL(await res.blob());
+  /** A small preview as a local object URL, fetched once per sign-in. Do not revoke it. */
+  thumbUrl: (id: number): Promise<string> => {
+    thumbsFor(cacheOwner());
+    let made = thumbs.get(id);
+    if (!made) {
+      const mine = (async () => {
+        const token = getToken();
+        const res = await send(`/vault/${id}/thumb`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw new Error("No preview yet");
+        return URL.createObjectURL(await res.blob());
+      })();
+      made = mine;
+      thumbs.set(id, mine);
+      // Kept only if this is still the same sign-in when it arrives. One that failed is asked for again.
+      mine.then(
+        (url) => { if (thumbs.get(id) === mine) thumbUrls.set(id, url); },
+        () => { if (thumbs.get(id) === mine) thumbs.delete(id); },
+      );
+    }
+    return made;
+  },
+  /** The preview if it was fetched already, so a list drawn again shows it at once */
+  thumbLast: (id: number): string | null => {
+    thumbsFor(cacheOwner());
+    return thumbUrls.get(id) ?? null;
   },
 };
 

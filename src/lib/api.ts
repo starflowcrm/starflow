@@ -206,8 +206,8 @@ export const chattersApi = {
 // Conversations
 export const conversationsApi = {
   list: () => request("/conversations/"),
-  getMessages: (id: number, beforeId?: number) =>
-    request(`/conversations/${id}/messages${beforeId ? `?before_id=${beforeId}` : ""}`),
+  getMessages: (id: number, beforeId?: number, limit = 50) =>
+    request(`/conversations/${id}/messages?limit=${limit}${beforeId ? `&before_id=${beforeId}` : ""}`),
   // Clears the unread badge in Starflow only; Telegram is not told
   markRead: (id: number) => request(`/conversations/${id}/read`, { method: "POST" }),
   search: (q: string) => request(`/conversations/search?q=${encodeURIComponent(q)}`),

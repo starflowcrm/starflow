@@ -46,8 +46,18 @@ import {
 import { starflowWS } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 
-// The server returns this many messages per page
-const PAGE_SIZE = 200;
+// How many messages each page of a thread asks the server for
+const PAGE_SIZE = 50;
+// Chats opened a moment ago stay in memory, so tapping one again shows it at once
+const KEPT_THREADS = 20;
+
+/** One chat's thread as it was last on screen. loaded is false until the server has answered once. */
+interface KeptThread {
+  messages: Message[];
+  hasOlder: boolean;
+  pinnedTip: Message | null;
+  loaded: boolean;
+}
 
 /** Add messages to a thread without repeating any, oldest first. */
 function mergeMessages(current: Message[], incoming: Message[]): Message[] {
@@ -145,6 +155,16 @@ export default function InboxPage() {
   // The WS handler is registered once; a ref avoids it closing over a stale
   // selected conversation.
   const selectedConvIdRef = useRef<number | null>(null);
+  // The threads of the chats opened most recently, newest last. It lives with this
+  // page, so another login never sees it.
+  const threadsRef = useRef(new Map<number, KeptThread>());
+  /** Change one chat's kept messages, and the screen too when that chat is the open one. */
+  const changeThread = useCallback((convId: number, change: (prev: Message[]) => Message[]) => {
+    const kept = threadsRef.current.get(convId);
+    if (!kept) return;
+    kept.messages = change(kept.messages);
+    if (selectedConvIdRef.current === convId) setMessages(kept.messages);
+  }, []);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
@@ -254,8 +274,11 @@ export default function InboxPage() {
     }
   }, []);
 
-  const loadThread = useCallback(async (convId: number, refresh = false) => {
+  // refresh: keep what is on screen and bring it up to date quietly.
+  // wasUnread: the list showed this chat as unread, so its row needs clearing once the server has it.
+  const loadThread = useCallback(async (convId: number, refresh = false, wasUnread = false) => {
     if (!refresh) {
+      threadsRef.current.set(convId, { messages: [], hasOlder: false, pinnedTip: null, loaded: false });
       setMessages([]);
       setHasOlder(false);
       setThreadLoading(true);
@@ -266,14 +289,33 @@ export default function InboxPage() {
       .then((r: { message: Message | null }) => { if (selectedConvIdRef.current === convId) setPinnedTip(r.message); })
       .catch(() => {});
     try {
-      const msgs: Message[] = await conversationsApi.getMessages(convId);
+      // Opening a chat also marks it read for this person; the server does that after it has answered
+      const msgs: Message[] = await conversationsApi.getMessages(convId, undefined, PAGE_SIZE);
+      const kept = threadsRef.current.get(convId);
+      if (kept) {
+        // A kept copy that shares nothing with a full newest page has a gap: start again from the page
+        const known = new Set(kept.messages.map((m) => m.id));
+        const gap = kept.loaded && kept.messages.length > 0 && msgs.length === PAGE_SIZE && !msgs.some((m) => known.has(m.id));
+        kept.messages = gap ? msgs : mergeMessages(kept.messages, msgs);
+        if (!kept.loaded || gap) kept.hasOlder = msgs.length === PAGE_SIZE;
+        kept.loaded = true;
+      }
       // Another chat may have been opened while this one was loading
       if (selectedConvIdRef.current !== convId) return;
-      setMessages((prev) => mergeMessages(prev, msgs));
-      if (!refresh) setHasOlder(msgs.length === PAGE_SIZE);
+      if (kept) {
+        setMessages(kept.messages);
+        setHasOlder(kept.hasOlder);
+      } else {
+        setMessages((prev) => mergeMessages(prev, msgs));
+        if (!refresh) setHasOlder(msgs.length === PAGE_SIZE);
+      }
       setConversations((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c))
       );
+      if (wasUnread) {
+        setRows((prev) => prev && prev.map((r) => (r.id === convId ? { ...r, unread_count: 0 } : r)));
+        setTimeout(() => setListTick((t) => t + 1), 500);
+      }
     } catch (err) {
       if (selectedConvIdRef.current !== convId) return;
       setThreadError(errorMessage(err, "Could not load messages"));
@@ -281,6 +323,12 @@ export default function InboxPage() {
       if (selectedConvIdRef.current === convId) setThreadLoading(false);
     }
   }, []);
+
+  // The pinned tip request belongs to the kept copy too
+  useEffect(() => {
+    const kept = selectedConvIdRef.current ? threadsRef.current.get(selectedConvIdRef.current) : undefined;
+    if (kept) kept.pinnedTip = pinnedTip && pinnedTip.conversation_id === selectedConvIdRef.current ? pinnedTip : null;
+  }, [pinnedTip]);
 
   const loadSavedReplies = useCallback(() => {
     scriptsApi.library().then(setScriptLib).catch(() => {});
@@ -369,10 +417,9 @@ export default function InboxPage() {
         const msg = data.message as Message;
         const convId = data.conversation_id as number;
 
-        if (selectedConvIdRef.current === convId) {
-          setMessages((prev) => mergeMessages(prev, [msg]));
-          if (!msg.is_outgoing) conversationsApi.markRead(convId).catch(() => {});
-        }
+        // The open chat and the kept copies of recent ones both stay up to date
+        changeThread(convId, (prev) => mergeMessages(prev, [msg]));
+        if (selectedConvIdRef.current === convId && !msg.is_outgoing) conversationsApi.markRead(convId).catch(() => {});
 
         // Opt-in alert: sound, plus a browser notification when the tab is hidden.
         // It names the account and the fan, never the message text.
@@ -404,10 +451,7 @@ export default function InboxPage() {
     const unsubUpdate = starflowWS.on("message_updated", (data: Record<string, unknown>) => {
       const msg = data.message as Message;
       const convId = data.conversation_id as number;
-      setMessages((prev) => {
-        if (selectedConvIdRef.current !== convId) return prev;
-        return prev.map((m) => m.id === msg.id ? { ...m, ...msg } : m);
-      });
+      changeThread(convId, (prev) => prev.map((m) => m.id === msg.id ? { ...m, ...msg } : m));
       if (selectedConvIdRef.current === convId) trackPinned(msg);
     });
 
@@ -445,6 +489,8 @@ export default function InboxPage() {
     const unsubReconnect = starflowWS.on("reconnected", () => {
       loadConversations();
       loadAccounts();
+      // Kept copies of other chats may have missed messages: drop them, they load fresh when opened
+      threadsRef.current.forEach((_, id) => { if (id !== selectedConvIdRef.current) threadsRef.current.delete(id); });
       if (selectedConvIdRef.current) loadThread(selectedConvIdRef.current, true);
     });
 
@@ -460,7 +506,7 @@ export default function InboxPage() {
       unsubUpdate();
       starflowWS.disconnect();
     };
-  }, [auth, loadConversations, loadAccounts, loadThread, trackPinned]);
+  }, [auth, loadConversations, loadAccounts, loadThread, trackPinned, changeThread]);
 
   const myChatterId = auth?.role === "chatter" ? auth.user_id : null;
   const me = useMemo(() => (auth ? { role: auth.role, id: auth.user_id } : null), [auth]);
@@ -539,9 +585,27 @@ export default function InboxPage() {
     setLoadingOlder(false);
     setReplyTo(null);
     setActionError("");
-    loadThread(conv.id);
-    // A person opened this chat, so clear its badge here. Telegram is not told.
-    if (conv.unread_count > 0 || conv.snooze_due) conversationsApi.markRead(conv.id).then(() => setListTick((t) => t + 1)).catch(() => {});
+    // A person opened this chat, so its badge clears. The server does it with the
+    // messages call, once. Telegram is not told.
+    const wasUnread = conv.unread_count > 0 || !!conv.snooze_due;
+    const threads = threadsRef.current;
+    const kept = threads.get(conv.id);
+    if (kept?.loaded) {
+      // Opened a moment ago: show the kept copy at once, then bring it up to date quietly
+      threads.delete(conv.id);
+      threads.set(conv.id, kept);
+      setMessages(kept.messages);
+      setHasOlder(kept.hasOlder);
+      setPinnedTip(kept.pinnedTip);
+      setThreadError("");
+      setThreadLoading(false);
+      loadThread(conv.id, true, wasUnread);
+    } else {
+      threads.delete(conv.id);
+      loadThread(conv.id, false, wasUnread);
+    }
+    // Only the most recent chats are kept
+    threads.forEach((_, id) => { if (threads.size > KEPT_THREADS && id !== conv.id) threads.delete(id); });
     setTeammate(null);
   };
 
@@ -610,9 +674,12 @@ export default function InboxPage() {
     if (!convId || messages.length === 0) return;
     setLoadingOlder(true);
     try {
-      const older: Message[] = await conversationsApi.getMessages(convId, messages[0].id);
+      const older: Message[] = await conversationsApi.getMessages(convId, messages[0].id, PAGE_SIZE);
+      const kept = threadsRef.current.get(convId);
+      if (kept) kept.hasOlder = older.length === PAGE_SIZE;
+      changeThread(convId, (prev) => mergeMessages(prev, older));
       if (selectedConvIdRef.current !== convId) return;
-      setMessages((prev) => mergeMessages(prev, older));
+      if (!kept) setMessages((prev) => mergeMessages(prev, older));
       setHasOlder(older.length === PAGE_SIZE);
     } catch (err) {
       if (selectedConvIdRef.current === convId) {
@@ -624,8 +691,8 @@ export default function InboxPage() {
   };
 
   const addSentMessage = (msg: Message) => {
+    changeThread(msg.conversation_id, (prev) => mergeMessages(prev, [msg]));
     if (selectedConvIdRef.current !== msg.conversation_id) return;
-    setMessages((prev) => mergeMessages(prev, [msg]));
     trackPinned(msg);
     // The message came from a script: note it for the numbers and move the fan's sequence on
     const from = scriptLoadedRef.current;
@@ -641,8 +708,8 @@ export default function InboxPage() {
 
   // A tip request was pinned or unpinned in the thread or in the bar above it
   const handleMessageChanged = (msg: Message) => {
+    changeThread(msg.conversation_id, (prev) => prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m)));
     if (selectedConvIdRef.current !== msg.conversation_id) return;
-    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m)));
     trackPinned(msg);
   };
 

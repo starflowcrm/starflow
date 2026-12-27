@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Download, FileIcon, ImageIcon, Mic, Music, Play, Sticker, X } from "lucide-react";
-import { messagesApi } from "@/lib/api";
+import { getAuthData, messagesApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export interface MediaInfo {
@@ -28,12 +28,85 @@ function formatSize(bytes: number | null) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** Loads the file once the bubble is near the screen, and frees it on unmount. */
-function useMediaUrl(messageId: number, enabled: boolean) {
+/** Files this tab has already downloaded, the one used longest ago first. Reopening a chat
+ *  shows them at once instead of downloading them again. The cache is capped: past the cap,
+ *  files that are not on the page are freed, the one used longest ago first. */
+const MEDIA_CACHE_FILES = 60;
+const MEDIA_CACHE_BYTES = 100 * 1024 * 1024;
+const UNKNOWN_SIZE = 2 * 1024 * 1024;
+const mediaCache = new Map<number, { url: string; size: number }>();
+const mediaLoading = new Map<number, Promise<string>>();
+/** How many bubbles on the page show each file. A file on the page is never freed. */
+const mediaShown = new Map<number, number>();
+let mediaOwner: string | null = null;
+
+function trimMediaCache(keepFiles = MEDIA_CACHE_FILES, keepBytes = MEDIA_CACHE_BYTES) {
+  let bytes = 0;
+  mediaCache.forEach((entry) => { bytes += entry.size; });
+  for (const [id, entry] of Array.from(mediaCache)) {
+    if (mediaCache.size <= keepFiles && bytes <= keepBytes) return;
+    if (mediaShown.has(id)) continue;
+    URL.revokeObjectURL(entry.url);
+    mediaCache.delete(id);
+    bytes -= entry.size;
+  }
+}
+
+/** Another person signed in on this tab: nothing of the one before is kept. */
+function checkMediaOwner() {
+  const owner = getAuthData()?.token ?? null;
+  if (owner !== mediaOwner) {
+    trimMediaCache(0, 0);
+    mediaOwner = owner;
+  }
+}
+
+function cachedMedia(messageId: number): string | null {
+  checkMediaOwner();
+  const entry = mediaCache.get(messageId);
+  if (!entry) return null;
+  // Used just now: the last in line to be freed
+  mediaCache.delete(messageId);
+  mediaCache.set(messageId, entry);
+  return entry.url;
+}
+
+function loadMedia(messageId: number, size: number | null): Promise<string> {
+  const cached = cachedMedia(messageId);
+  if (cached) return Promise.resolve(cached);
+  let loading = mediaLoading.get(messageId);
+  if (!loading) {
+    loading = messagesApi.mediaUrl(messageId)
+      .then((url) => {
+        mediaCache.set(messageId, { url, size: size || UNKNOWN_SIZE });
+        trimMediaCache();
+        return url;
+      })
+      .finally(() => { mediaLoading.delete(messageId); });
+    mediaLoading.set(messageId, loading);
+  }
+  return loading;
+}
+
+/** Loads the file once the bubble is near the screen. A file downloaded before shows at once. */
+function useMediaUrl(messageId: number, enabled: boolean, size: number | null) {
   const ref = useRef<HTMLDivElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(() => (enabled ? cachedMedia(messageId) : null));
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    mediaShown.set(messageId, (mediaShown.get(messageId) || 0) + 1);
+    // Freed between the first draw and now: it loads again when it is near the screen
+    setUrl((u) => (u && mediaCache.get(messageId)?.url !== u ? null : u));
+    return () => {
+      const left = (mediaShown.get(messageId) || 1) - 1;
+      if (left > 0) mediaShown.set(messageId, left);
+      else mediaShown.delete(messageId);
+      trimMediaCache();
+    };
+  }, [enabled, messageId]);
 
   useEffect(() => {
     const el = ref.current;
@@ -48,13 +121,12 @@ function useMediaUrl(messageId: number, enabled: boolean) {
 
   useEffect(() => {
     if (!wanted || !enabled) return;
-    let made: string | null = null;
     let gone = false;
-    messagesApi.mediaUrl(messageId)
-      .then((u) => { made = u; if (gone) URL.revokeObjectURL(u); else setUrl(u); })
+    loadMedia(messageId, size)
+      .then((u) => { if (!gone) setUrl(u); })
       .catch(() => { if (!gone) setFailed(true); });
-    return () => { gone = true; if (made) URL.revokeObjectURL(made); };
-  }, [wanted, enabled, messageId]);
+    return () => { gone = true; };
+  }, [wanted, enabled, messageId, size]);
 
   return { ref, url, failed };
 }
@@ -102,7 +174,7 @@ export function MediaViewer({ url, type, name, onClose }: { url: string; type: s
 }
 
 export function MessageMedia({ messageId, media }: { messageId: number; media: MediaInfo }) {
-  const { ref, url, failed } = useMediaUrl(messageId, media.available);
+  const { ref, url, failed } = useMediaUrl(messageId, media.available, media.size);
   const [viewing, setViewing] = useState(false);
   const Icon = ICONS[media.type] || FileIcon;
   const label = mediaLabel(media.type);

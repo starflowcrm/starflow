@@ -243,7 +243,7 @@ export const messagesApi = {
     form.append("vault_item_id", String(vaultItemId));
     return requestForm("/messages/send-media", form);
   },
-  /** The stored file of a message as a local object URL. The caller revokes it. */
+  /** The stored file of a message as a local object URL. The caller revokes it (MessageMedia keeps a capped cache). */
   mediaUrl: async (messageId: number): Promise<string> => {
     const token = getToken();
     const res = await send(`/messages/${messageId}/media`, {

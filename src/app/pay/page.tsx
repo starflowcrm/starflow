@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { newestOnly } from "@/lib/guard";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/shell/AppShell";
@@ -88,12 +90,24 @@ export default function MyPayPage() {
   // Chatters only: nothing on this page is asked for until the role is known.
   // A kept copy means this same sign-in was let in before.
   const [allowed, setAllowed] = useState(() => payApi.mine.last(period.start, period.end) !== undefined);
+  // Only the newest question counts: a slow answer for an earlier pay period is dropped
+  const turn = useRef(newestOnly()).current;
+  // True while the numbers on screen still belong to the question before
+  const [waiting, setWaiting] = useState(false);
   const load = useCallback(async () => {
-    try { setData(await payApi.mine(period.start, period.end)); setError(""); } catch (err) {
+    const mine = turn();
+    setWaiting(true);
+    try {
+      const answer = await payApi.mine(period.start, period.end);
+      if (!mine()) return;
+      setData(answer); setError("");
+    } catch (err) {
+      if (!mine()) return;
       // No fresh numbers: do not leave old ones on screen
       setData(null); setError(errorMessage(err, "Could not load your pay"));
     }
-  }, [period.start, period.end]);
+    setWaiting(false);
+  }, [period.start, period.end, turn]);
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
@@ -107,7 +121,7 @@ export default function MyPayPage() {
     <AppShell title="My pay" description="Your own sales and what you have earned from them." actions={allowed && <PeriodPicker value={period} onChange={setPeriod} />}>
       {error && <Notice onRetry={load} className="mb-4">{error}</Notice>}
       {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
-        <div className="space-y-4">
+        <div className={cn("space-y-4 transition-opacity", waiting && "opacity-60")} aria-busy={waiting}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Figure strong label="Commission earned" value={money(data.commission)} hint={data.rate_from === "group" ? "your share of the team pot" : data.rate_from === "none" ? "no rate set yet" : `at ${pct(data.rate)}`} />
             <Figure label="You sold" value={`${data.stars.toLocaleString()} Stars`}

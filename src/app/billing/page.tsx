@@ -1,6 +1,7 @@
 "use client";
 
 import { CreditLedger } from "@/components/CreditLedger";
+import { askUntil } from "@/lib/guard";
 import { ledgerApi } from "@/lib/api";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -123,6 +124,8 @@ export default function BillingPage() {
   const [topupClientSecret, setTopupClientSecret] = useState<string | null>(null);
   const [topupAmount, setTopupAmount] = useState("20");
   const [confirming, setConfirming] = useState(false);
+  // Goes up when a payment is confirmed, so the credit history below reloads
+  const [ledgerKey, setLedgerKey] = useState(0);
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -158,22 +161,19 @@ export default function BillingPage() {
   const waitForPayment = useCallback(async (isDone: (s: BillingStatus) => boolean) => {
     setConfirming(true);
     setNotice("");
-    for (let i = 0; i < CONFIRM_ATTEMPTS && aliveRef.current; i++) {
-      try {
-        const data: BillingStatus = await billingApi.status();
-        if (!aliveRef.current) return;
-        setStatus(data);
-        if (isDone(data)) {
-          setConfirming(false);
-          setNotice("Payment confirmed");
-          return;
-        }
-      } catch {
-        // keep trying until the attempts run out
-      }
-      await new Promise((resolve) => setTimeout(resolve, CONFIRM_INTERVAL_MS));
-    }
-    if (!aliveRef.current) return;
+    const paid = await askUntil<BillingStatus>(() => billingApi.status(), isDone, {
+      tries: CONFIRM_ATTEMPTS,
+      waitMs: CONFIRM_INTERVAL_MS,
+      alive: () => aliveRef.current,
+      each: setStatus,
+      done: () => {
+        setConfirming(false);
+        setNotice("Payment confirmed");
+        // The low balance warning and the credit history are read again by themselves
+        setLedgerKey((key) => key + 1);
+      },
+    });
+    if (paid || !aliveRef.current) return;
     setConfirming(false);
     setNotice("Your payment is still being confirmed. Refresh this page in a few minutes, there is no need to pay again.");
   }, []);
@@ -379,7 +379,7 @@ export default function BillingPage() {
               <Button variant="ghost" size="sm" onClick={() => setTopupClientSecret(null)}>Cancel</Button>
             </div>
           )}
-          <CreditLedger load={ledgerApi.get} />
+          <CreditLedger load={ledgerApi.get} refreshKey={ledgerKey} />
         </section>
 
         <section>

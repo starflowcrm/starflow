@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { adminApi } from "@/lib/adminApi";
+import { requestKey } from "@/lib/guard";
+import { useBusy } from "@/lib/useBusy";
 import { AdminPage, shortDate, Stats, usd } from "@/components/admin/AdminPage";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Badge } from "@/components/ui/badge";
@@ -64,12 +66,18 @@ export default function AgencyDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handleAdjustCredits = async () => {
+  const [adjusting, adjustOnce] = useBusy();
+  // One key per adjustment, kept until it went through. The server applies a key once, so the
+  // same request arriving twice (a double tap, a second try after a lost answer) moves the credits once.
+  const creditKey = useRef("");
+  const handleAdjustCredits = () => adjustOnce(async () => {
     const amount = parseFloat(creditAmount);
     if (isNaN(amount) || !creditNote) return;
     setActionError("");
+    if (!creditKey.current) creditKey.current = requestKey();
     try {
-      const res = await adminApi.adjustCredits(agencyId, amount, creditNote);
+      const res = await adminApi.adjustCredits(agencyId, amount, creditNote, creditKey.current);
+      creditKey.current = "";
       setAgency((prev) => prev ? { ...prev, credit_balance: res.credit_balance } : prev);
       setShowCredits(false);
       setCreditAmount("");
@@ -77,7 +85,7 @@ export default function AgencyDetailPage() {
     } catch (err) {
       setActionError(errorMessage(err, "That did not work"));
     }
-  };
+  });
 
   const handleSetStatus = async () => {
     setActionError("");
@@ -234,14 +242,14 @@ export default function AgencyDetailPage() {
             {actionError && <Notice>{actionError}</Notice>}
             <div className="space-y-1.5">
               <Label htmlFor="credit-amount">Amount in dollars</Label>
-              <Input id="credit-amount" type="number" step="0.01" value={creditAmount} onChange={(e) => setCreditAmount(e.target.value)} placeholder="50.00 or -10.00" />
+              <Input id="credit-amount" type="number" step="0.01" value={creditAmount} onChange={(e) => { creditKey.current = ""; setCreditAmount(e.target.value); }} placeholder="50.00 or -10.00" />
               <p className="text-xs text-muted-foreground">Positive adds, negative deducts.</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="credit-note">Note</Label>
               <Input id="credit-note" value={creditNote} onChange={(e) => setCreditNote(e.target.value)} placeholder="Reason for the change" />
             </div>
-            <Button className="w-full" onClick={handleAdjustCredits} disabled={!creditAmount || !creditNote}>Apply</Button>
+            <Button className="w-full" onClick={handleAdjustCredits} disabled={!creditAmount || !creditNote || adjusting}>{adjusting ? "Applying..." : "Apply"}</Button>
           </div>
         </DialogContent>
       </Dialog>

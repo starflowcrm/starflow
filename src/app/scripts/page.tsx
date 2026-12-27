@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import { freshAnswer, saveNow } from "@/lib/save";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useBusy } from "@/lib/useBusy";
 import { cn } from "@/lib/utils";
 
 type Tab = "all" | "message" | "sequence" | "faq" | "finder";
@@ -605,6 +606,7 @@ function ImportDialog({ lib, onClose }: { lib: ScriptLibrary; onClose: () => voi
   const [account, setAccount] = useState("");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
+  const [busy, run] = useBusy();
   const go = async () => {
     setError("");
     try {
@@ -631,7 +633,7 @@ function ImportDialog({ lib, onClose }: { lib: ScriptLibrary; onClose: () => voi
         </div>
         {result && <Notice tone="success" className="mt-3">{result}</Notice>}
         {error && <Notice className="mt-3">{error}</Notice>}
-        <Button className="mt-4" onClick={go} disabled={!text.trim()}>Import</Button>
+        <Button className="mt-4" onClick={() => run(go)} disabled={!text.trim() || busy}>{busy ? "Importing..." : "Import"}</Button>
       </DialogContent>
     </Dialog>
   );

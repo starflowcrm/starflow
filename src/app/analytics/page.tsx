@@ -12,6 +12,7 @@ import { Input, Select } from "@/components/ui/input";
 import { CardsSkeleton, Notice } from "@/components/ui/states";
 import { analyticsApi, errorMessage, getAuthData, type AnalyticsQuery } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { newestOnly } from "@/lib/guard";
 
 interface Choice { id: number | string; name: string; team?: string }
 interface Meta {
@@ -69,18 +70,27 @@ function Analytics() {
 
   const loadMeta = useCallback(() => analyticsApi.meta().then(setMeta).catch((err) => setError(errorMessage(err, "Could not load analytics"))), []);
 
+  // Only the newest question counts: a slow answer for an earlier tab, date range or filter is dropped
+  const turn = useRef(newestOnly()).current;
+  // True while the numbers on screen still belong to the question before
+  const [waiting, setWaiting] = useState(false);
   const load = useCallback(async () => {
+    const mine = turn();
     setError("");
+    setWaiting(true);
     try {
       const answer = await analyticsApi.section(section, JSON.parse(full));
+      if (!mine()) return;
       fresh.current = true;
       setData(answer);
     } catch (err) {
+      if (!mine()) return;
       // A copy from an earlier visit is not left on screen once the fresh one failed
       if (!fresh.current) setData(null);
       setError(errorMessage(err, "Could not load analytics"));
     }
-  }, [section, full]);
+    setWaiting(false);
+  }, [section, full, turn]);
 
   useEffect(() => {
     if (!getAuthData()?.token) { router.replace("/login"); return; }
@@ -216,7 +226,7 @@ function Analytics() {
         {error && <Notice onRetry={load}>{error}</Notice>}
         {(!data || !meta) && !error && <CardsSkeleton cards={3} />}
         {data && meta && (
-          <>
+          <div className={cn("space-y-5 transition-opacity", waiting && "opacity-60")} aria-busy={waiting}>
             <p className="text-sm text-muted-foreground">
               {data.scope.from} to {data.scope.to}, days in {data.scope.timezone} time. Dollar amounts are an estimate at ${data.scope.usd_per_star} per Star.
               {compare && ` Compared with ${data.scope.previous.from} to ${data.scope.previous.to}.`}{" "}
@@ -260,7 +270,7 @@ function Analytics() {
                 <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">{data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
               </section>
             )}
-          </>
+          </div>
         )}
       </div>
       {info && meta?.metrics[info] && <InfoSheet metric={meta.metrics[info]} onClose={() => setInfo("")} />}

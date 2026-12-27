@@ -12,6 +12,7 @@ import { TipLookPreview, TipThanksPicture, lookProblem, STYLE_NAMES } from "@/co
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { errorMessage, getAuthData, tipTemplatesApi, type TipLookAccount, type TipLooks, type TipTemplate } from "@/lib/api";
 import { freshAnswer, saveNow, toast } from "@/lib/save";
+import { saveInSteps } from "@/lib/guard";
 
 const card = "rounded-xl border bg-card p-4 md:p-6 space-y-4";
 const hint = "text-xs text-muted-foreground";
@@ -87,9 +88,22 @@ export default function TipLookPage() {
     try {
       const body = { name: draft.name, base: draft.base, note: draft.note, tap: draft.tap, emoji: draft.emoji,
         stars: parseInt(draft.stars) || 0, amounts: draftAmounts, account_id: draft.account ? Number(draft.account) : null };
-      const saved = draft.id ? await tipTemplatesApi.update(draft.id, body) : await tipTemplatesApi.create(body);
-      if (draft.cardFile && saved.id) await tipTemplatesApi.uploadImage(saved.id, "card", draft.cardFile);
-      if (draft.thanksFile && saved.id) await tipTemplatesApi.uploadImage(saved.id, "thanks", draft.thanksFile);
+      const { row: saved, extraError } = await saveInSteps(
+        () => (draft.id ? tipTemplatesApi.update(draft.id, body) : tipTemplatesApi.create(body)),
+        // Remembered the moment it is saved: if a picture fails below, Save changes this
+        // template instead of making a second one
+        (row) => { if (row.id) setDraft(d => (d ? { ...d, id: row.id } : d)); },
+        async (row) => {
+          if (draft.cardFile && row.id) await tipTemplatesApi.uploadImage(row.id, "card", draft.cardFile);
+          if (draft.thanksFile && row.id) await tipTemplatesApi.uploadImage(row.id, "thanks", draft.thanksFile);
+        },
+      );
+      if (extraError) {
+        await load();
+        const why = errorMessage(extraError, "");
+        setDraftError(`"${saved.name}" is saved, but the picture did not upload.${why ? ` ${why}` : ""} Press Save to try the picture again.`);
+        return;
+      }
       setDraft(null);
       await load();
       toast(`Saved "${saved.name}". You can now set it as a default.`);

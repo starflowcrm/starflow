@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { HandCoins, Pin } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/states";
-import { messagesApi, tipTemplatesApi, errorMessage, type TipLooks, type TipTemplate } from "@/lib/api";
+import { messagesApi, tipTemplatesApi, errorMessage, getAuthData, type TipLooks, type TipTemplate } from "@/lib/api";
+import { amountToShow } from "@/lib/guard";
 import { starsText } from "@/lib/utils";
 import { TipLookPreview, TipLookThumb, lookProblem, STYLE_NAMES } from "@/components/TipLookPreview";
 
 const QUICK = [50, 100, 250, 500, 1000];
+
+// The looks of a chat as last read in this tab, per sign-in. The window opens with them
+// at once, so nothing moves under the chatter's fingers a moment later.
+const keptLooks = new Map<string, TipLooks>();
+const looksKey = (conversationId: number) => { const who = getAuthData(); return `${who?.role}:${who?.user_id}:${conversationId}`; };
 
 // Used until the gallery has loaded, or if it cannot be reached: the plain line always works
 const CLEAN: TipTemplate = { key: "clean-line", name: "Clean line", style: "line", look: "clean", note: "", emoji: "⭐", stars: 100,
@@ -43,24 +49,40 @@ export function TipRequestModal({ open, onOpenChange, conversationId, fanName, o
   const [looks, setLooks] = useState<TipLooks | null>(null);
   const [template, setTemplate] = useState<TipTemplate>(CLEAN);
   const [amounts, setAmounts] = useState<number[]>([50, 100, 250, 500]);
-  const pick = (t: TipTemplate) => {
+  // What the chatter set by hand in this window. Nothing that loads later may change it:
+  // a wrong amount would go to a real fan.
+  const byHand = useRef<{ amount: boolean; amounts: boolean; look: string | null }>({ amount: false, amounts: false, look: null });
+  const typeAmount = (value: string) => { byHand.current.amount = true; setStarCount(value); };
+  const show = (t: TipTemplate) => {
     setTemplate(t); setError("");
-    setStarCount(String(t.stars || 100));
-    if (t.amounts.length) setAmounts(t.amounts);
+    setStarCount(now => amountToShow(byHand.current.amount, now, t.stars));
+    if (t.amounts.length && !byHand.current.amounts) setAmounts(t.amounts);
   };
+  const pick = (t: TipTemplate) => { byHand.current.look = t.key; show(t); };
   // Open on the look the owner set for this creator account
   useEffect(() => {
     if (!open) return;
     let gone = false;
-    tipTemplatesApi.list(conversationId).then(data => {
-      if (gone) return;
+    byHand.current = { amount: false, amounts: false, look: null };
+    const fill = (data: TipLooks) => {
       setLooks(data);
+      // A look the chatter picked by hand stays picked
+      const mine = data.can_switch !== false && byHand.current.look ? data.templates.find(t => t.key === byHand.current.look) : undefined;
+      if (mine) { show(mine); return; }
       const look = data.can_switch !== false && wanted.template ? data.templates.find(t => t.key === wanted.template) : undefined;
       const first = look ?? data.templates.find(t => t.key === data.default);
-      if (first) pick(first);
-      if (wanted.stars) setStarCount(String(wanted.stars));
+      if (first) show(first);
+      if (wanted.stars) setStarCount(now => amountToShow(byHand.current.amount, now, wanted.stars));
+    };
+    const key = looksKey(conversationId);
+    const kept = keptLooks.get(key);
+    if (kept) fill(kept);
+    tipTemplatesApi.list(conversationId).then(data => {
+      keptLooks.set(key, data);
+      if (!gone) fill(data);
     }).catch(() => {});
     return () => { gone = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, conversationId, wanted]);
   const style = template.style;
   const canSwitch = looks?.can_switch !== false;
@@ -69,8 +91,10 @@ export function TipRequestModal({ open, onOpenChange, conversationId, fanName, o
   const menu = style === "menu";
   const stars = menu ? Math.min(...amounts, 10000) : parseInt(starCount);
   const valid = menu ? amounts.length >= 2 && amounts.length <= 6 : !isNaN(stars) && stars >= 1 && stars <= 10000;
-  const toggleAmount = (n: number) =>
+  const toggleAmount = (n: number) => {
+    byHand.current.amounts = true;
     setAmounts(list => (list.includes(n) ? list.filter(x => x !== n) : [...list, n]).sort((a, b) => a - b));
+  };
   const addAmount = () => {
     const n = parseInt(starCount);
     if (!isNaN(n) && n >= 1 && n <= 10000 && !amounts.includes(n) && amounts.length < 6) toggleAmount(n);
@@ -136,14 +160,14 @@ export function TipRequestModal({ open, onOpenChange, conversationId, fanName, o
             <Label htmlFor="tip-amount">{menu ? "Amounts on the menu (2 to 6)" : "Amount in Stars"}</Label>
             <div className="flex gap-2">
               <Input id="tip-amount" type="number" inputMode="numeric" min={1} max={10000} value={starCount}
-                onChange={e => setStarCount(e.target.value)} />
+                onChange={e => typeAmount(e.target.value)} />
               {menu && <Button type="button" variant="outline" className="shrink-0" onClick={addAmount}>Add</Button>}
             </div>
             <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label={menu ? "Menu amounts" : "Quick amounts"}>
               {(menu ? Array.from(new Set([...QUICK, ...amounts])).sort((a, b) => a - b) : QUICK).map(n => {
                 const on = menu ? amounts.includes(n) : stars === n;
                 return (
-                  <button key={n} type="button" aria-pressed={on} onClick={() => menu ? toggleAmount(n) : setStarCount(String(n))}
+                  <button key={n} type="button" aria-pressed={on} onClick={() => menu ? toggleAmount(n) : typeAmount(String(n))}
                     className={`h-11 min-w-[3.25rem] flex-1 rounded-full border px-2 text-sm tabular-nums transition-colors md:h-9 ${on ? "border-olive bg-olive/15 font-medium" : "text-muted-foreground hover:bg-accent/60"}`}>
                     {n}
                   </button>

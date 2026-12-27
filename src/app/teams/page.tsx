@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { newestOnly } from "@/lib/guard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Pencil, Plus } from "lucide-react";
@@ -214,15 +215,24 @@ export default function TeamsPageView() {
   // A kept copy means this same sign-in was let in before.
   const [allowed, setAllowed] = useState(() => teamsApi.list.last() !== undefined);
 
+  // Only the newest question counts: a slow answer for an earlier pay period is dropped
+  const turn = useRef(newestOnly()).current;
+  // True while the numbers on screen still belong to the question before
+  const [waiting, setWaiting] = useState(false);
   const load = useCallback(async () => {
+    const mine = turn();
+    setWaiting(true);
     try {
       const [teams, summary] = await Promise.all([teamsApi.list(), payApi.summary(period.start, period.end)]);
+      if (!mine()) return;
       setData(teams); setPay(summary); setError("");
     } catch (err) {
+      if (!mine()) return;
       // No fresh numbers: do not leave old ones on screen
       setData(null); setPay(null); setError(errorMessage(err, "Could not load teams and pay"));
     }
-  }, [period.start, period.end]);
+    setWaiting(false);
+  }, [period.start, period.end, turn]);
   useEffect(() => {
     const auth = getAuthData();
     if (!auth?.token) { router.replace("/login"); return; }
@@ -238,7 +248,7 @@ export default function TeamsPageView() {
     <AppShell title="Teams and pay" description="Group your chatters into teams, set their commission, and see what each one is owed." actions={allowed && data && addButton}>
       {error && <Notice onRetry={load} className="mb-4">{error}</Notice>}
       {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
-        <div className="space-y-6">
+        <div className={cn("space-y-6 transition-opacity", waiting && "opacity-60")} aria-busy={waiting}>
           <section className="rounded-xl border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1 basis-60">

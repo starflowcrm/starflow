@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Check, Copy, Gavel, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { orSay } from "@/lib/guard";
+import { useBusy } from "@/lib/useBusy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -72,6 +74,7 @@ function MenuDialog({ menu, accounts, sections, onClose, onSaved }: { menu: Sell
   const [endsAt, setEndsAt] = useState(toField(old?.ends_at));
   const [error, setError] = useState("");
   const vault = useVault(accountId);
+  const [busy, run] = useBusy();
   const edit = (n: number, change: Partial<MenuItemRow>) => setItems((rows) => rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const save = async () => {
     if (accountId == null) return;
@@ -130,7 +133,7 @@ function MenuDialog({ menu, accounts, sections, onClose, onSaved }: { menu: Sell
         })}
         <Button variant="outline" size="sm" onClick={() => setItems((rows) => [...rows, { section: "Photos", name: "", teaser: "", price: 100, vault_ids: [], is_custom: false }])}><Plus className="mr-1 h-4 w-4" />Add a line</Button>
         {error && <Notice>{error}</Notice>}
-        <Button className="w-full" onClick={save}>Save menu</Button>
+        <Button className="w-full" disabled={busy} onClick={() => run(save)}>{busy ? "Saving..." : "Save menu"}</Button>
       </DialogContent>
     </Dialog>
   );
@@ -147,6 +150,7 @@ function GameDialog({ game, accounts, kinds, onClose, onSaved }: { game: SellGam
   const [error, setError] = useState("");
   const vault = useVault(accountId);
   const total = prizes.reduce((sum, p) => sum + (p.weight || 0), 0) || 1;
+  const [busy, run] = useBusy();
   const edit = (n: number, change: Partial<PrizeRow>) => setPrizes((rows) => rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const save = async () => {
     if (accountId == null) return;
@@ -189,7 +193,7 @@ function GameDialog({ game, accounts, kinds, onClose, onSaved }: { game: SellGam
         <p className="text-sm text-muted-foreground">The number next to each prize is its share. A prize with 3 comes up three times as often as a prize with 1.</p>
         <Button variant="outline" size="sm" disabled={prizes.length >= 12} onClick={() => setPrizes((rows) => [...rows, { label: "", weight: 1, vault_item_id: null }])}><Plus className="mr-1 h-4 w-4" />Add a prize</Button>
         {error && <Notice>{error}</Notice>}
-        <Button className="w-full" onClick={save}>Save game</Button>
+        <Button className="w-full" disabled={busy} onClick={() => run(save)}>{busy ? "Saving..." : "Save game"}</Button>
       </DialogContent>
     </Dialog>
   );
@@ -205,6 +209,7 @@ function AuctionDialog({ accounts, onClose, onSaved }: { accounts: Account[]; on
   const [vaultId, setVaultId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const vault = useVault(accountId);
+  const [busy, run] = useBusy();
   const save = async () => {
     const ends = fromField(endsAt);
     if (accountId == null || !ends) { setError("Pick an end time."); return; }
@@ -230,7 +235,7 @@ function AuctionDialog({ accounts, onClose, onSaved }: { accounts: Account[]; on
           </Select></div>
         <Notice tone="info">Bidding is free: nobody pays to bid. After the end time you press Send pay link and the top bidder gets an invoice for their bid. If they do not pay, press it again to offer it to the next bidder. Starflow sends nothing by itself. An auction cannot be edited once made, so bidders always bid on the same thing.</Notice>
         {error && <Notice>{error}</Notice>}
-        <Button className="w-full" onClick={save}>Start auction</Button>
+        <Button className="w-full" disabled={busy} onClick={() => run(save)}>{busy ? "Starting..." : "Start auction"}</Button>
       </DialogContent>
     </Dialog>
   );
@@ -246,6 +251,7 @@ function GoalDialog({ accounts, onClose, onSaved }: { accounts: Account[]; onClo
   const [vaultId, setVaultId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const vault = useVault(accountId);
+  const [busy, run] = useBusy();
   const save = async () => {
     if (accountId == null) return;
     const sizes = amounts.split(/[^0-9]+/).map(Number).filter((n) => n > 0);
@@ -271,7 +277,7 @@ function GoalDialog({ accounts, onClose, onSaved }: { accounts: Account[]; onClo
           </Select></div>
         <Notice tone="info">The fan is told before paying: a tip is a gift, and there is no reward if the goal is not reached. When it is reached, the fan whose tip got there receives the reward at once and every earlier tipper collects theirs with a button in the bot. Nobody is messaged by Starflow. If you end a goal early, refund the tips one by one under Recent sales.</Notice>
         {error && <Notice>{error}</Notice>}
-        <Button className="w-full" onClick={save}>Start goal</Button>
+        <Button className="w-full" disabled={busy} onClick={() => run(save)}>{busy ? "Starting..." : "Start goal"}</Button>
       </DialogContent>
     </Dialog>
   );
@@ -397,6 +403,8 @@ export default function SellPage() {
   }), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (isAgency) accountsApi.list().then((r) => setAccounts(Array.isArray(r) ? r : r.accounts || [])).catch(() => setAccounts([])); }, [isAgency]);
+  // For a small button on the page. The confirm boxes below do not use it: a failure there must
+  // stay in the box (orSay), not close it as if it had worked.
   const act = (job: Promise<unknown>) => job.then(load).catch((err) => setError(errorMessage(err, "That did not work")));
 
   return (
@@ -564,12 +572,12 @@ export default function SellPage() {
       {auction && <AuctionDialog accounts={accounts} onClose={() => setAuction(false)} onSaved={load} />}
       {goal && <GoalDialog accounts={accounts} onClose={() => setGoal(false)} onSaved={load} />}
       <ConfirmDialog open={!!offering} title={`Send the pay link to ${offering?.label}?`} description="The bot sends this one fan an invoice for their bid, right away. An earlier pay link for this auction stops working." confirmLabel="Send pay link"
-        onConfirm={async () => { if (offering) await act(sellApi.offerAuction(offering.id)); }} onClose={() => setOffering(null)} />
+        onConfirm={async () => { if (offering) { await orSay(sellApi.offerAuction(offering.id), "The pay link was not sent."); load(); } }} onClose={() => setOffering(null)} />
       {sending && <SendDialog item={sending} isAgency={isAgency} onClose={() => setSending(null)} />}
       <ConfirmDialog open={!!removing} title={removing?.title || ""} description="Fans can no longer open it. Sales and plays already made stay on record." confirmLabel="Yes"
-        onConfirm={async () => { if (removing) await act(removing.run()); }} onClose={() => setRemoving(null)} />
+        onConfirm={async () => { if (removing) { await orSay(removing.run(), "That did not work."); load(); } }} onClose={() => setRemoving(null)} />
       <ConfirmDialog open={refunding != null} title="Refund this sale?" description="The fan gets their Stars back from the bot's balance. This cannot be undone." confirmLabel="Refund"
-        onConfirm={async () => { if (refunding != null) await act(sellApi.refund(refunding)); }} onClose={() => setRefunding(null)} />
+        onConfirm={async () => { if (refunding != null) { await orSay(sellApi.refund(refunding), "The refund failed."); load(); } }} onClose={() => setRefunding(null)} />
     </AppShell>
   );
 }

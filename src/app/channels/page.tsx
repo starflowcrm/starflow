@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Megaphone, MessageSquare, Pin, Plus, RefreshCw, Star, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { saveThenClose } from "@/lib/guard";
+import { useBusy } from "@/lib/useBusy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -120,10 +122,11 @@ function AddDialog({ open, onClose, onAdded }: { open: boolean; onClose: () => v
     setChats(null); setError("");
     channelsApi.candidates(accountId).then((r) => setChats(r.chats)).catch((err) => { setChats([]); setError(errorMessage(err, "Could not look")); });
   }, [open, accountId]);
-  const add = async (c: ChatCandidate) => {
+  const [busy, once] = useBusy();
+  const add = (c: ChatCandidate) => once(async () => {
     if (accountId == null) return;
     try { await channelsApi.add(accountId, c.tg_id); onAdded(); onClose(); } catch (err) { setError(errorMessage(err, "Could not add it")); }
-  };
+  });
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="space-y-4 md:max-w-md">
@@ -142,7 +145,7 @@ function AddDialog({ open, onClose, onAdded }: { open: boolean; onClose: () => v
                 <p className="truncate font-medium">{c.title}</p>
                 <p className="text-sm text-muted-foreground">{c.kind === "channel" ? "Channel" : "Group"} · {c.role} · {stars(c.members)} members</p>
               </div>
-              {c.added ? <Badge variant="secondary">Added</Badge> : <Button size="sm" variant="outline" onClick={() => add(c)}>Add</Button>}
+              {c.added ? <Badge variant="secondary">Added</Badge> : <Button size="sm" variant="outline" disabled={busy} onClick={() => add(c)}>Add</Button>}
             </li>
           ))}
         </ul>
@@ -253,7 +256,14 @@ function PostRow({ chat, p, reload }: { chat: ManagedChat; p: ChannelPost; reloa
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
-  const run = (job: Promise<unknown>) => job.then(reload).catch((err) => setError(errorMessage(err, "Telegram refused")));
+  const [busy, once] = useBusy();
+  const run = (job: () => Promise<unknown>) => once(() => job().then(() => { setError(""); reload(); }).catch((err) => setError(errorMessage(err, "Telegram refused"))));
+  // A refused change keeps the editor open with the text still in it
+  const saveEdit = () => once(() => saveThenClose(
+    () => channelsApi.editPost(chat.id, p.id, editing ?? ""),
+    () => { setEditing(null); setError(""); reload(); },
+    (err) => setError(`The post was not changed. ${errorMessage(err, "Telegram refused")}`),
+  ));
   return (
     <li className="space-y-2 py-3">
       <p className="text-sm text-muted-foreground">
@@ -263,8 +273,8 @@ function PostRow({ chat, p, reload }: { chat: ManagedChat; p: ChannelPost; reloa
         <div className="space-y-2">
           <Textarea aria-label="Post text" rows={3} value={editing} onChange={(e) => setEditing(e.target.value)} />
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => run(channelsApi.editPost(chat.id, p.id, editing)).then(() => setEditing(null))}>Save</Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button size="sm" disabled={busy} onClick={saveEdit}>{busy ? "Saving..." : "Save"}</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(null); setError(""); }}>Cancel</Button>
           </div>
         </div>
       )}
@@ -275,7 +285,7 @@ function PostRow({ chat, p, reload }: { chat: ManagedChat; p: ChannelPost; reloa
       {error && <Notice>{error}</Notice>}
       <div className="flex flex-wrap gap-1">
         <Button size="sm" variant="ghost" onClick={() => setEditing(p.text)}>Edit</Button>
-        <Button size="sm" variant="ghost" onClick={() => run(channelsApi.pinPost(chat.id, p.id, !p.pinned))}><Pin className="mr-1 h-4 w-4" />{p.pinned ? "Unpin" : "Pin"}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => channelsApi.pinPost(chat.id, p.id, !p.pinned))}><Pin className="mr-1 h-4 w-4" />{p.pinned ? "Unpin" : "Pin"}</Button>
         {p.comments != null && (
           <Button size="sm" variant="ghost" onClick={() => channelsApi.comments(chat.id, p.id).then((r) => setComments(r.comments)).catch((err) => setError(errorMessage(err, "Could not read comments")))}>
             <MessageSquare className="mr-1 h-4 w-4" />Comments
@@ -298,7 +308,12 @@ function Links({ chat }: { chat: ManagedChat }) {
   const [error, setError] = useState("");
   const load = useCallback(() => channelsApi.links(chat.id).then((r) => setLinks(r.links)).catch((err) => { setLinks([]); setError(errorMessage(err, "Could not read the links")); }), [chat.id]);
   useEffect(() => { load(); }, [load]);
-  const run = (job: Promise<unknown>) => { setError(""); job.then(load).catch((err) => setError(errorMessage(err, "Telegram refused"))); };
+  const [busy, once] = useBusy();
+  const [revoking, setRevoking] = useState<SubscriptionLink | null>(null);
+  const create = () => once(async () => {
+    setError("");
+    try { await channelsApi.createLink(chat.id, Number(price), title); setTitle(""); await load(); } catch (err) { setError(errorMessage(err, "Telegram refused")); }
+  });
   return (
     <Card title="Paid subscription links" hint="A fan who joins through one of these links pays the price in Stars every 30 days. Telegram renews it and removes the fan when they stop paying. The price of a link cannot be changed later: make a new link instead.">
       {error && <Notice className="mb-3">{error}</Notice>}
@@ -313,7 +328,7 @@ function Links({ chat }: { chat: ManagedChat }) {
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" variant="ghost" onClick={() => navigator.clipboard?.writeText(l.link)}>Copy</Button>
                 <Button size="sm" variant="ghost" onClick={() => channelsApi.subscribers(chat.id, l.link).then((r) => setSubs((s) => ({ ...s, [l.link]: r.subscribers }))).catch((err) => setError(errorMessage(err, "Could not read subscribers")))}>Subscribers</Button>
-                {!l.revoked && <Button size="sm" variant="danger" onClick={() => run(channelsApi.revokeLink(chat.id, l.link))}>Switch off</Button>}
+                {!l.revoked && <Button size="sm" variant="danger" onClick={() => setRevoking(l)}>Switch off</Button>}
               </div>
               {subs[l.link] && <People rows={subs[l.link]} empty="Nobody has subscribed through this link yet." />}
             </li>
@@ -323,9 +338,11 @@ function Links({ chat }: { chat: ManagedChat }) {
       <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
         <Input aria-label="Link name" placeholder="Name, only you see it" maxLength={32} value={title} onChange={(e) => setTitle(e.target.value)} />
         <Input aria-label="Stars every 30 days" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
-        <Button variant="outline" onClick={() => run(channelsApi.createLink(chat.id, Number(price), title).then(() => setTitle("")))}>Create link</Button>
+        <Button variant="outline" disabled={busy} onClick={create}>{busy ? "Creating..." : "Create link"}</Button>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{stars(Number(price) || 0)} Stars every 30 days, {usd(Number(price) || 0)}. Between 1 and 10,000.</p>
+      <ConfirmDialog open={!!revoking} title={`Switch off "${revoking?.title || "Subscription"}"?`} description="Nobody new can join through this link after that. Starflow cannot switch it back on: you would make a new link." confirmLabel="Switch off"
+        onConfirm={async () => { if (revoking) { await channelsApi.revokeLink(chat.id, revoking.link); setError(""); load(); } }} onClose={() => setRevoking(null)} />
     </Card>
   );
 }

@@ -15,7 +15,12 @@ interface Ledger {
 const PAGE = 20;
 
 /** Every top-up and commission line, newest first, with a warning when the balance runs low. */
-export function CreditLedger({ load, warn = true }: { load: (limit: number, offset: number) => Promise<Ledger>; warn?: boolean }) {
+export function CreditLedger({ load, warn = true, refreshKey = 0 }: {
+  load: (limit: number, offset: number) => Promise<Ledger>;
+  warn?: boolean;
+  /** Change it to read the balance warning and the history again, for example after a top-up */
+  refreshKey?: number;
+}) {
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
@@ -24,7 +29,7 @@ export function CreditLedger({ load, warn = true }: { load: (limit: number, offs
     setError("");
     load(PAGE, offset).then(setLedger).catch(() => setError("Could not load the credit history"));
   }, [load, offset]);
-  useEffect(fetchPage, [fetchPage]);
+  useEffect(fetchPage, [fetchPage, refreshKey]);
 
   if (error) return <Notice onRetry={fetchPage}>{error}</Notice>;
   if (!ledger) return null;

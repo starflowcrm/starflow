@@ -61,10 +61,11 @@ export const adminApi = {
 
   getAgency: (id: number) => adminRequest(`/admin/agencies/${id}`),
 
-  adjustCredits: (agencyId: number, amount: number, note: string) =>
+  // The server applies one request key once, however often the request arrives
+  adjustCredits: (agencyId: number, amount: number, note: string, requestKey?: string) =>
     adminRequest(`/admin/agencies/${agencyId}/adjust-credits`, {
       method: "POST",
-      body: JSON.stringify({ amount, note }),
+      body: JSON.stringify({ amount, note, request_key: requestKey }),
     }),
 
   setSubscriptionStatus: (agencyId: number, status: string) =>

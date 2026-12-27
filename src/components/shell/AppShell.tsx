@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   BarChart3,
+  Bot,
   ChevronLeft,
   ListChecks,
   Megaphone,
@@ -21,6 +22,8 @@ import {
   Smartphone,
   Sun,
   Users,
+  UsersRound,
+  Wallet,
   Zap,
 } from "lucide-react";
 import { Logo, LogoMark } from "@/components/Logo";
@@ -48,17 +51,20 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const scripts = item("/scripts", "Scripts", Zap);
   const sell = item("/sell", "Menus and games", Gift);
   const analytics = item("/analytics", "Analytics", BarChart3);
-  if (role !== "agency") return { all: [inbox, vault, scripts, sell, analytics, help, settings], tabs: [inbox, vault, scripts], more: [sell, analytics, help, settings] };
+  const pay = item("/pay", "My pay", Wallet);
+  if (role !== "agency") return { all: [inbox, vault, scripts, sell, pay, analytics, help, settings], tabs: [inbox, vault, scripts], more: [pay, sell, analytics, help, settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
   const chatters = item("/chatters", "Chatters", Users);
   const billing = item("/billing", "Billing", CreditCard);
   const welcome = item("/welcome", "Get started", ListChecks);
   const channels = item("/channels", "Channels", Megaphone);
+  const bots = item("/bots", "Bots", Bot);
+  const teams = item("/teams", "Teams and pay", UsersRound);
   return {
-    all: [inbox, accounts, vault, scripts, channels, sell, chatters, analytics, billing, settings, help],
+    all: [inbox, accounts, vault, scripts, channels, bots, sell, chatters, teams, analytics, billing, settings, help],
     tabs: [inbox, accounts, vault, chatters],
-    more: [scripts, channels, sell, analytics, billing, settings, welcome, help],
+    more: [scripts, channels, bots, sell, teams, analytics, billing, settings, welcome, help],
   };
 }
 

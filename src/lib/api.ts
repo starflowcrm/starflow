@@ -632,6 +632,12 @@ export interface StarBalances {
   recorded: Record<string, { sales: number; stars: number }>;
   read_at: string;
 }
+export interface BotPayment { at: string | null; stars: number; direction: "in" | "out"; what: string; who: string | null }
+export interface BotStars {
+  username: string | null; used_by: string[]; balance?: number; earned?: number; withdrawn?: number; refunded_or_spent?: number;
+  payments?: number; recent?: BotPayment[]; complete?: boolean; error?: string;
+}
+export interface BotsPage { bots: BotStars[]; recorded: { sales: number; stars: number }; usd_per_star: number; read_at: string }
 export interface SubscriptionLink { link: string; title: string | null; stars: number | null; joined: number; expired: number; revoked: boolean }
 export interface ChannelPerson { user_id: number; name: string; date?: string; since?: string; what?: string; text?: string; expired?: boolean; conversation_id: number | null }
 export interface NewChannelPost { text: string; vault_item_ids: number[]; stars: number | null; poll: { question: string; options: string[]; multiple: boolean } | null; pin: boolean }
@@ -642,6 +648,7 @@ export const channelsApi = {
   add: (accountId: number, tgId: number): Promise<ManagedChat> => post("/channels", { account_id: accountId, tg_id: tgId }),
   remove: (id: number) => request(`/channels/${id}`, { method: "DELETE" }),
   balances: (fresh = false): Promise<StarBalances> => request(`/channels/balances${fresh ? "?fresh=1" : ""}`),
+  bots: (fresh = false): Promise<BotsPage> => request(`/channels/bots${fresh ? "?fresh=1" : ""}`),
   overview: (id: number): Promise<ChannelOverview> => request(`/channels/${id}`),
   post: (id: number, body: NewChannelPost): Promise<{ post_id: number }> => post(`/channels/${id}/posts`, body),
   editPost: (id: number, postId: number, text: string) => request(`/channels/${id}/posts/${postId}`, { method: "PATCH", body: JSON.stringify({ text }) }),
@@ -694,4 +701,47 @@ export const sellApi = {
   todoDone: (id: number) => post(`/sell/todos/${id}/done`),
   refund: (saleId: number) => post(`/sell/sales/${saleId}/refund`),
   leaderboard: (days = 7): Promise<{ top: { conversation_id: number; fan_name: string | null; stars: number; sales: number }[] }> => request(`/sell/leaderboard?days=${days}`),
+};
+
+// ---------- teams and pay ----------
+
+export interface Team {
+  id: number; name: string; commission_pct: number | null; commission_mode: "individual" | "group";
+  member_ids: number[]; account_ids: number[];
+}
+export interface TeamChatter { id: number; name: string; is_active: boolean; team_id: number | null; commission_pct: number | null }
+export interface TeamsPage { teams: Team[]; chatters: TeamChatter[]; accounts: { id: number; name: string }[] }
+export type TeamBody = Partial<Pick<Team, "name" | "commission_pct" | "commission_mode" | "member_ids" | "account_ids">>;
+export interface PayRange { from: string; to: string; timezone: string; usd_per_star: number }
+export interface PayRow {
+  id: number; name: string; is_active: boolean; team_id: number | null; team: string | null;
+  sales: number; stars: number; usd: number; rate: number; rate_from: "own" | "team" | "group" | "none"; commission: number;
+}
+export interface PayTeam {
+  id: number; name: string; commission_pct: number | null; commission_mode: "individual" | "group"; members: number;
+  sales: number; stars: number; usd: number; pot: number | null; share: number | null; commission: number;
+}
+export interface PaySummary { range: PayRange; chatters: PayRow[]; teams: PayTeam[]; total: { sales: number; stars: number; usd: number; commission: number } }
+export interface MyPay {
+  range: PayRange; name: string; sales: number; stars: number; usd: number; buyers: number; average_stars: number; previous_stars: number;
+  rate: number; rate_from: PayRow["rate_from"]; commission: number;
+  team: { name: string; commission_mode: "individual" | "group"; members: number; stars?: number; usd?: number; pot?: number } | null;
+  days: { day: string; sales: number; stars: number }[];
+  accounts: { name: string; sales: number; stars: number }[];
+  types: { type: string; sales: number; stars: number }[];
+  recent: { at: string; fan: string; type: string; stars: number; account: string }[];
+}
+
+const period = (start: string, end: string) => `?start=${start}&end=${end}`;
+export const teamsApi = {
+  list: (): Promise<TeamsPage> => request("/teams"),
+  create: (body: TeamBody): Promise<{ id: number }> => post("/teams", body),
+  update: (id: number, body: TeamBody) => request(`/teams/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  remove: (id: number) => request(`/teams/${id}`, { method: "DELETE" }),
+  setRate: (chatterId: number, pct: number | null) =>
+    request(`/teams/chatter/${chatterId}/rate`, { method: "PUT", body: JSON.stringify({ commission_pct: pct }) }),
+};
+export const payApi = {
+  summary: (start: string, end: string): Promise<PaySummary> => request(`/pay/summary${period(start, end)}`),
+  mine: (start: string, end: string): Promise<MyPay> => request(`/pay/me${period(start, end)}`),
 };

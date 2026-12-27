@@ -148,6 +148,23 @@ export const HELP_PAGES: HelpPage[] = [
         ],
       },
       {
+        heading: "Teams",
+        body: [
+          "On the Teams and pay page the owner groups chatters into teams. A chatter is on one team at a time.",
+          "A team can be given accounts. Every member can then open those accounts, on top of any account given to them by hand on the Chatters page. Taking a chatter off the team takes back only what the team gave.",
+          "The team name is also the Team filter in Analytics.",
+        ],
+      },
+      {
+        heading: "Commission",
+        body: [
+          "A sale counts for the chatter who sent the message the fan paid for. Refunded sales are left out. Sales with no sender, such as menus, games and channel income, earn no commission. Stars are turned into dollars at the same rate as everywhere else in Starflow.",
+          "A chatter can have their own rate. A team can have a rate too, and is paid in one of two ways. Each on their own sales: every member earns the rate on what they sold, using their own rate if they have one and the team's if not. One shared pot: the team's sales are added up, the team rate makes one pot, and the pot is split equally among the members.",
+          "The Teams and pay page shows what every chatter is owed for a week, a month or any dates. It uses the rates as they are set now, so set a rate before you look at the period it is for. Starflow shows the figure; paying it is done outside Starflow.",
+          "Each chatter has a My pay page with their own sales, their commission and how it was worked out. A chatter never sees another chatter's sales. On a shared pot team they see the team total, since their share comes from it.",
+        ],
+      },
+      {
         heading: "When someone leaves",
         body: ["Switch the chatter off or remove them on the Chatters page. They are signed out at once. The agency's activity log in Settings keeps a record of who was added, changed and removed."],
       },
@@ -261,7 +278,7 @@ export const HELP_PAGES: HelpPage[] = [
           "Creator voice holds notes on how each creator writes: tone, emojis, things she never says. Chatters see them above the message box under Her voice.",
           "The owner can always edit scripts. Under Who can edit the owner ticks the chatters who may also write and change them. Everyone else can use scripts and mark their own favorites.",
           "Every save keeps the earlier version. Open a script, tap History and Restore to go back.",
-          "New agencies start with a small starter pack of messages, two sequences and five FAQ answers. Change or delete them freely.",
+          "The library starts empty: every script in it is one your agency wrote or imported.",
           "Import takes pasted messages or a CSV file. Export downloads the whole library as a CSV file.",
         ],
       },
@@ -353,6 +370,13 @@ export const HELP_PAGES: HelpPage[] = [
     title: "Channels and groups",
     description: "Add a channel, see what it earns, post to it, and sell subscriptions.",
     sections: [
+      {
+        heading: "The Bots page",
+        body: [
+          "Each bot keeps its own Stars balance in Telegram, apart from channels and creator accounts. The Bots page shows, for every bot your agency uses: the Stars it holds now, what it has earned, what was withdrawn, what was refunded, which accounts take payments through it, and its latest payments.",
+          "The numbers are read from Telegram when you open the page and kept for a minute. Read again asks Telegram afresh. Withdrawing is done in Telegram by the owner of the bot.",
+        ],
+      },
       {
         heading: "Adding one",
         body: ["Starflow only manages channels and groups you add yourself, and only ones the creator account owns or is an admin of. It reads their numbers and the 20 newest posts when you open the page. It never imports the message history."],

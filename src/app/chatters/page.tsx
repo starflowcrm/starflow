@@ -26,6 +26,7 @@ interface ChatterAccount {
   id: number;
   phone: string;
   display_name: string | null;
+  via_team?: boolean;
 }
 
 interface Chatter {
@@ -35,6 +36,7 @@ interface Chatter {
   is_active?: boolean;
   online?: boolean;
   last_active_at?: string | null;
+  team?: string | null;
   assigned_accounts: ChatterAccount[];
 }
 
@@ -233,6 +235,12 @@ export default function ChattersPage() {
               })}
             </div>
           )}
+          {assignChatter?.team && (
+            <p className="text-sm text-muted-foreground">
+              {assignChatter.name} also has the accounts of the team {assignChatter.team}. Those are set on the{" "}
+              <Link href="/teams" className="text-brand underline underline-offset-2">Teams and pay</Link> page.
+            </p>
+          )}
           {assignError && <Notice>{assignError}</Notice>}
           <Button onClick={handleAssign} className="w-full" disabled={assigning}>{assigning ? "Saving..." : "Save"}</Button>
         </DialogContent>
@@ -288,6 +296,7 @@ export default function ChattersPage() {
               <div className="min-w-0 flex-1 basis-52">
                 <h2 className="flex items-center gap-2 truncate font-sans text-base font-semibold">
                   <span className="truncate">{chatter.name}</span>
+                  {chatter.team && <Badge variant="info">{chatter.team}</Badge>}
                   {chatter.is_active === false && <Badge variant="outline">Turned off</Badge>}
                 </h2>
                 <div className="truncate text-muted-foreground">{chatter.email}</div>
@@ -300,7 +309,7 @@ export default function ChattersPage() {
                     <Badge variant="outline">No accounts assigned</Badge>
                   ) : (
                     chatter.assigned_accounts.map((acc) => (
-                      <Badge key={acc.id} variant="secondary">{acc.display_name || acc.phone}</Badge>
+                      <Badge key={acc.id} variant="secondary">{acc.display_name || acc.phone}{acc.via_team ? " (team)" : ""}</Badge>
                     ))
                   )}
                 </div>
@@ -311,7 +320,7 @@ export default function ChattersPage() {
                   {chatter.is_active === false ? "Turn on" : "Turn off"}
                 </Button>
                 <Button variant="secondary" size="sm"
-                  onClick={() => { setAssignError(""); setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.map((a) => a.id)); }}>
+                  onClick={() => { setAssignError(""); setAssignChatter(chatter); setSelectedAccountIds(chatter.assigned_accounts.filter((a) => !a.via_team).map((a) => a.id)); }}>
                   Manage accounts
                 </Button>
                 <Button variant="danger" size="sm" onClick={() => setRemoving(chatter)}>Remove</Button>

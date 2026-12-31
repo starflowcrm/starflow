@@ -134,7 +134,7 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "Adding a chatter",
         body: ["Only the agency login can add chatters."],
         steps: [
-          "Open Chatters and choose Add chatter.",
+          "Open Chatters & Teams and choose Add chatter.",
           "Give a name, an email and a first password, and pass those on to the person.",
           "Tick the Telegram accounts this chatter may answer.",
         ],
@@ -150,8 +150,8 @@ export const HELP_PAGES: HelpPage[] = [
       {
         heading: "Teams",
         body: [
-          "On the Teams and pay page the owner groups chatters into teams. A chatter is on one team at a time.",
-          "A team can be given accounts. Every member can then open those accounts, on top of any account given to them by hand on the Chatters page. Taking a chatter off the team takes back only what the team gave.",
+          "Under Chatters & Teams, on the Teams & pay tab, the owner groups chatters into teams. A chatter is on one team at a time.",
+          "A team can be given accounts. Every member can then open those accounts, on top of any account given to them by hand on the Chatters tab. Taking a chatter off the team takes back only what the team gave.",
           "The team name is also the Team filter in Analytics.",
         ],
       },
@@ -160,13 +160,13 @@ export const HELP_PAGES: HelpPage[] = [
         body: [
           "A sale counts for the chatter who sent the message the fan paid for. Refunded sales are left out. Sales with no sender, such as menus, games and channel income, earn no commission. Stars are turned into dollars at the same rate as everywhere else in Starflow.",
           "A chatter can have their own rate. A team can have a rate too, and is paid in one of two ways. Each on their own sales: every member earns the rate on what they sold, using their own rate if they have one and the team's if not. One shared pot: the team's sales are added up, the team rate makes one pot, and the pot is split equally among the members who are turned on.",
-          "The Teams and pay page shows what every chatter is owed for a week, a month or any dates. It uses the rates as they are set now and keeps no history of rates, so set a rate before you look at the period it is for. Starflow shows the figure; paying it is done outside Starflow.",
+          "The Teams & pay tab of Chatters & Teams shows what every chatter is owed for a week, a month or any dates. It uses the rates as they are set now and keeps no history of rates, so set a rate before you look at the period it is for. Starflow shows the figure; paying it is done outside Starflow.",
           "Each chatter has a My pay page with their own sales, their commission and how it was worked out. A chatter never sees another chatter's sales. On a shared pot team they see the team total, since their share comes from it.",
         ],
       },
       {
         heading: "When someone leaves",
-        body: ["Switch the chatter off or remove them on the Chatters page. They are signed out at once. The agency's activity log in Settings keeps a record of who was added, changed and removed."],
+        body: ["Switch the chatter off or remove them under Chatters & Teams, on the Chatters tab. They are signed out at once. The agency's activity log in Settings keeps a record of who was added, changed and removed."],
       },
       {
         heading: "Seeing who does what",
@@ -221,7 +221,7 @@ export const HELP_PAGES: HelpPage[] = [
       {
         heading: "What a script is",
         body: [
-          "A script is a message you wrote ahead of time. Your old saved replies are now scripts and their / shortcuts still work. You find them all under Scripts in the menu (on a phone: More, then Scripts).",
+          "A script is a message you wrote ahead of time. Your old saved replies are now scripts and their / shortcuts still work. You find them all under Scripts & Games in the menu, on the Scripts tab (on a phone: More, then Scripts & Games).",
           "A script never sends itself. Picking one only fills the message box for the fan you have open. You read it, change it if you like, and press send. Starflow does not schedule messages and does not send to many fans at once.",
         ],
       },
@@ -243,7 +243,7 @@ export const HELP_PAGES: HelpPage[] = [
           "A script can go with locked media from the vault or a tip request, with a fixed amount in Stars or one you set when you send. Starflow shows a button above the box that opens locked media or the tip request with the item, the amount and your words already filled in. You check it and send.",
           "A script can also go with a free photo or video from the vault. A button above the box sends it together with the words in the box, to this one fan, when you tap it.",
           "To keep a good answer you already sent: hold the message on a phone, or point at it on a computer, and pick Save as FAQ answer. Type what the fan asked and save. People who may edit scripts see this.",
-          "To see a script with this fan's details filled in before you use it, tap the eye next to it in the Scripts list. Nothing is sent from the preview.",
+          "To see a script with this fan's details filled in before you use it, tap the eye next to it in the Scripts list (Scripts & Games, Scripts tab). Nothing is sent from the preview.",
           "On a computer, a sequence with more than one step shows a map at the top of the builder: one box per step, with the paths side by side. Click a box to jump to that step.",
           "To change the order of scripts on a phone, use the small up and down arrows on each row. On a computer, drag the row.",
         ],
@@ -268,7 +268,7 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "FAQ answers",
         body: [
           "An FAQ answer is a script tied to a question, such as Do you do calls? When a fan's newest message asks it, Starflow shows your answer above the message box. Tap Use to put it in the box, or Not now. It is never sent for you.",
-          "Common questions (a tab in Scripts) looks through the last 90 days of your own chats, groups the questions fans ask most, and shows the answers your team gave most. Tap Save as FAQ answer to keep one. This is done by matching words on Starflow's own server. Fan messages are not sent to any outside service.",
+          "Common questions (under Scripts & Games, on the Scripts tab) looks through the last 90 days of your own chats, groups the questions fans ask most, and shows the answers your team gave most. Tap Save as FAQ answer to keep one. This is done by matching words on Starflow's own server. Fan messages are not sent to any outside service.",
         ],
       },
       {
@@ -319,7 +319,7 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "The one thing to know",
         body: [
           "Telegram keeps a separate Stars balance for each bot, each channel and each creator account. Where a fan pays decides which balance the Stars land in. They never move between balances on their own.",
-          "The Channels page in Starflow shows every balance in one list, with what each bot has earned and withdrawn.",
+          "The Channels page in Starflow shows every balance in three groups (Accounts, Bots, Channels), each with its own subtotal, and what each bot has earned and withdrawn.",
         ],
       },
       {
@@ -431,7 +431,7 @@ export const HELP_PAGES: HelpPage[] = [
       },
       {
         heading: "Building a menu",
-        body: ["Menus and games, then New under Content menus. A menu belongs to one creator account."],
+        body: ["Scripts & Games, the Menus tab, then New under Content menus. A menu belongs to one creator account."],
         steps: [
           "Give it a name and, if you like, a line under the name.",
           "Add a line: pick a section (Photos, Videos, Bundles, Customs), a name, a one line teaser and a price in Stars.",
@@ -477,7 +477,7 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "Auctions",
         body: [
           "One thing goes to the highest bidder. Bidding is free: a fan opens the auction in the bot and taps Bid. Each bid must beat the top bid by at least the smallest raise you set. The fan sees the top bid when they open the auction or tap Refresh.",
-          "When the end time passes the bot takes no more bids. Then you open Menus and games and press Send pay link to the winner. The bot sends that one fan an invoice for their bid. When they pay, a vault item is sent at once, or a line lands in To do for a chatter to hand over.",
+          "When the end time passes the bot takes no more bids. Then you open Scripts & Games, the Games tab, and press Send pay link to the winner. The bot sends that one fan an invoice for their bid. When they pay, a vault item is sent at once, or a line lands in To do for a chatter to hand over.",
           "If the winner does not pay, press Offer to the next bidder. The earlier pay link stops working, so two fans can never both pay. Starflow never sends a pay link by itself and never messages the other bidders.",
           "An auction cannot be edited after it is made. Cancel it and make a new one instead.",
         ],
@@ -507,7 +507,7 @@ export const HELP_PAGES: HelpPage[] = [
         heading: "Not built, and why",
         body: [
           "Live bid updates inside a channel post: the top bid is shown when a fan opens the auction or taps Refresh. Starflow does not edit channel posts on a timer.",
-          "Automatic top fans shoutout: publishing what a fan spent needs that fan's agreement, so Starflow posts nothing by itself. The Top fans list on the Menus and games page shows your biggest spenders over 7 or 30 days, for a shoutout you write yourself.",
+          "Automatic top fans shoutout: publishing what a fan spent needs that fan's agreement, so Starflow posts nothing by itself. The Top fans list under Scripts & Games (Menus and Games tabs) shows your biggest spenders over 7 or 30 days, for a shoutout you write yourself.",
           "Blurred cover pictures on menu lines and an animated wheel: menus and games are text and buttons for now.",
           "Prizes in Stars or money, and raffles: see the rules above.",
         ],

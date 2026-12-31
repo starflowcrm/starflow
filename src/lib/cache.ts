@@ -16,9 +16,9 @@ const answers = new Map<string, unknown>();
 
 /**
  * Billing, credits, pay and bot balance: never shown from an old copy after something changed.
- * Star balances are read under /channels, sales under /sell and earnings under /analytics.
+ * Star balances are read under /channels, sales under /sell and earnings under /analytics and /home.
  */
-const MONEY = /^\/(billing|credits|pay|bots|teams|channels|sell|analytics)(\/|\?|$)/;
+const MONEY = /^\/(billing|credits|pay|bots|teams|channels|sell|analytics|home)(\/|\?|$)/;
 
 export function isMoney(path: string) {
   return MONEY.test(path);

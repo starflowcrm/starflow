@@ -28,3 +28,16 @@ export function starsSubtotal(rows: { balance?: number | null; error?: string }[
   }
   return { stars, unread };
 }
+
+/** Where a person lands after signing in and from the logo: the owner on Home, a chatter on the inbox
+ *  (agency money is the owner's, so a chatter has no Home). */
+export function landingFor(role: string | null | undefined): "/home" | "/inbox" {
+  return role === "agency" ? "/home" : "/inbox";
+}
+
+/** The change line under a Home number, worded as on Analytics. Null when the period before had nothing. */
+export function homeChange(now: number, prev: number): { up: boolean; text: string } | null {
+  if (!prev) return null;
+  const pct = ((now - prev) / prev) * 100;
+  return { up: pct >= 0, text: `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(Math.abs(pct))}% vs before` };
+}

@@ -7,6 +7,7 @@ import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getAuthData } from "@/lib/api";
+import { landingFor } from "@/lib/shown";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -22,7 +23,8 @@ export function LandingNav() {
 
   // Signed-in people skip the landing page
   useEffect(() => {
-    if (getAuthData()?.token) router.replace("/inbox");
+    const auth = getAuthData();
+    if (auth?.token) router.replace(landingFor(auth.role));
   }, [router]);
 
   useEffect(() => {

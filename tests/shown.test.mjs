@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { faceOf, starRate, aboutUsd, starsSubtotal } from "../src/lib/shown.ts";
+import { faceOf, starRate, aboutUsd, starsSubtotal, landingFor, homeChange } from "../src/lib/shown.ts";
+import { isMoney } from "../src/lib/cache.ts";
 
 const source = (file) => readFileSync(new URL(`../src/app/${file}`, import.meta.url), "utf8");
 
@@ -52,4 +53,28 @@ test("Where your Stars are lists Accounts, then Bots, then Channels", () => {
   const page = source("channels/page.tsx");
   const at = (title) => page.indexOf(`<BalanceGroup title="${title}"`);
   assert.ok(at("Accounts") > 0 && at("Accounts") < at("Bots") && at("Bots") < at("Channels"));
+});
+
+test("the owner lands on Home, a chatter on the inbox", () => {
+  assert.equal(landingFor("agency"), "/home");
+  assert.equal(landingFor("chatter"), "/inbox");
+  assert.equal(landingFor(undefined), "/inbox");
+  // The Home page itself sends a chatter away before it asks the server for anything
+  const page = readFileSync(new URL("../src/app/home/page.tsx", import.meta.url), "utf8");
+  assert.ok(page.indexOf('auth.role !== "agency"') < page.indexOf("homeApi.get()"));
+});
+
+test("Home words a change as Analytics does and Home is money for the cache", () => {
+  assert.deepEqual(homeChange(150, 100), { up: true, text: "50% vs before" });
+  assert.deepEqual(homeChange(50, 100), { up: false, text: "50% vs before" });
+  assert.equal(homeChange(10, 0), null);
+  assert.equal(isMoney("/home"), true);
+  assert.equal(isMoney("/homework"), false);
+});
+
+test("the menu starts with Home and Inbox for the owner, and a chatter has no Home", () => {
+  const shell = readFileSync(new URL("../src/components/shell/AppShell.tsx", import.meta.url), "utf8");
+  assert.ok(shell.includes("all: [home, inbox, accounts, bots, channels, vault, scripts, chatters, analytics, billing, settings, help]"));
+  assert.ok(shell.includes("tabs: [home, inbox, accounts, vault]"));
+  assert.ok(shell.includes("all: [inbox, vault, scripts, pay, analytics, help, settings]"));
 });

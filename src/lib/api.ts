@@ -206,6 +206,17 @@ export const authApi = {
     request("/auth/login", { method: "POST", body: JSON.stringify(data) }),
 };
 
+// Home: the owner's first page, everything in one answer
+export type HomePeriod = "today" | "week" | "month";
+export interface HomePage {
+  money: { key: HomePeriod; days: number; label: string; stars: number; usd: number; prev: number; sales: number }[];
+  accounts: { id: number; name: string; username?: string | null; connected: boolean; connecting: boolean; unread: number; unanswered: number; earned: Record<HomePeriod, number> }[];
+  attention: { unanswered: number; unread: number; down: { id: number; name: string }[]; bots: { id: number; name: string; problem: string }[] };
+  usd_per_star: number;
+  timezone: string;
+}
+export const homeApi = { get: kept<HomePage>("/home") };
+
 // Accounts
 export const accountsApi = {
   list: kept("/accounts/"),

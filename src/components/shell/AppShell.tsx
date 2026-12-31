@@ -16,6 +16,7 @@ import {
   LogOut,
   MessageCircle,
   Moon,
+  House,
   MoreHorizontal,
   Images,
   Smartphone,
@@ -31,6 +32,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { SideNav, TabBar, tabClass, type NavItem } from "@/components/shell/NavLinks";
 import { InstallHint } from "@/components/shell/InstallHint";
 import { accountsApi, checkSignIn, clearAuth, getAuthData, getImpersonation, leaveSignedOut, type AuthData } from "@/lib/api";
+import { landingFor } from "@/lib/shown";
 import { disablePush } from "@/lib/push";
 import { settleRefusal, starflowWS, type WSStatus } from "@/lib/ws";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,7 @@ function useNavItems(role: AuthData["role"] | undefined) {
     href, label, icon, active,
   });
 
+  const home = item("/home", "Home", House);
   const inbox = item("/inbox", "Inbox", MessageCircle);
   const help = item("/docs", "Help", HelpCircle);
   const settings = item("/settings", "Settings", Settings);
@@ -72,8 +75,8 @@ function useNavItems(role: AuthData["role"] | undefined) {
   const channels = item("/channels", "Channels", Megaphone);
   const bots = item("/bots", "Bots", Bot);
   return {
-    all: [inbox, accounts, bots, channels, vault, scripts, chatters, analytics, billing, settings, help],
-    tabs: [inbox, accounts, vault],
+    all: [home, inbox, accounts, bots, channels, vault, scripts, chatters, analytics, billing, settings, help],
+    tabs: [home, inbox, accounts, vault],
     more: [bots, channels, scripts, chatters, analytics, billing, settings, welcome, help],
   };
 }
@@ -200,7 +203,7 @@ export function AppShell({
   return (
     <div ref={frameRef} className={cn("group/shell flex", fill ? "fixed inset-x-0 top-0 h-app overflow-hidden overscroll-none" : "min-h-app")}>
       <aside className={cn("hidden w-[68px] shrink-0 flex-col border-r bg-sidebar pb-3 md:flex lg:w-60", !fill && "sticky top-0 h-app")}>
-        <Link href="/inbox" aria-label="Starflow inbox" className="mx-3 my-4 flex h-10 items-center rounded-lg px-1.5 max-lg:justify-center max-lg:px-0">
+        <Link href={landingFor(auth?.role)} aria-label={auth?.role === "agency" ? "Starflow home" : "Starflow inbox"} className="mx-3 my-4 flex h-10 items-center rounded-lg px-1.5 max-lg:justify-center max-lg:px-0">
           <LogoMark className="lg:hidden" />
           <Logo className="max-lg:hidden" />
         </Link>

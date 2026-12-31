@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Notice } from "@/components/ui/states";
 import { authApi, getAuthData, setAuthData, SIGNED_OUT_KEY } from "@/lib/api";
+import { landingFor } from "@/lib/shown";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function LoginPage() {
   }, []);
 
   // Already signed in: skip the form
-  useEffect(() => { if (getAuthData()?.token) router.replace("/inbox"); }, [router]);
+  useEffect(() => { const auth = getAuthData(); if (auth?.token) router.replace(landingFor(auth.role)); }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +40,7 @@ export default function LoginPage() {
     try {
       const data = await authApi.login({ email, password });
       setAuthData(data);
-      router.push("/inbox");
+      router.push(landingFor(data.role));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

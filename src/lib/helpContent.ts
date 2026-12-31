@@ -99,8 +99,13 @@ export const HELP_PAGES: HelpPage[] = [
       },
       {
         heading: "Sending locked media",
-        body: ["In a conversation choose the locked media button, pick an item from the vault, check the price and send. The fan sees a blurred preview and pays in Telegram Stars to open it."],
+        body: ["In a conversation choose the locked media button. Step 1 is the vault of that chat's account: pick an item with one tap. Step 2 shows what you picked with its price and a caption box; check it and send. The fan sees a blurred preview and pays in Telegram Stars to open it."],
         steps: [
+          "Folders are listed the way they are on the vault page, with subfolders under their parent. Opening a folder also shows what is in its subfolders. On a phone the folders are behind the Folder button.",
+          "Search looks in every folder and says which folder each hit is in. You can show only photos or only videos, and sort by newest, oldest, name or price.",
+          "An item says \"Sent to this fan\" or \"Bought by this fan\" when this fan already got it in this chat. It is only a note: you can still send it again.",
+          "The eye on an item opens a bigger look before you choose. A video plays there when Starflow's server has its copy; otherwise you see the small preview.",
+          "Upload new, at the top, sends a file from your device instead. One item goes out per send.",
           "Locked media is delivered by your bot, so the bot must be set up first (see Bot setup).",
           "You can change the price for one send without changing the default.",
           "When the fan pays, the sale shows in the conversation and in Analytics.",

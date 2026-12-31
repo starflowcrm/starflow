@@ -1,5 +1,6 @@
 "use client";
 
+import { PICKER_FROM } from "@/lib/shown";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -368,6 +369,18 @@ export default function InboxPage() {
     }, wait);
     return () => { stale = true; clearTimeout(timer); };
   }, [auth, selectedAccountId, listKey, view, sort, rowsLimit, listTick, rowsTick]);
+
+  // Many accounts: the compact picker's unread counts, all accounts in one call
+  const [unreadBy, setUnreadBy] = useState<Record<string, number> | null>(null);
+  const manyAccounts = accounts.length >= PICKER_FROM;
+  useEffect(() => {
+    if (!auth || !manyAccounts) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      inboxApi.unreadByAccount().then((data) => { if (!stale) setUnreadBy(data.accounts); }).catch(() => {});
+    }, 200);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [auth, manyAccounts, listTick, setupTick]);
 
   // The view chips and their counts
   useEffect(() => {
@@ -1115,6 +1128,7 @@ export default function InboxPage() {
                 selectedAccountId={selectedAccountId}
                 onSelect={handleSelectAccount}
                 conversationCounts={conversationCounts}
+                unreadBy={unreadBy}
                 canManage={canManage}
                 failed={!!listError}
               />

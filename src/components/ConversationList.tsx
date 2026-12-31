@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlarmClock, BellOff, Ban, Check, MoreHorizontal, Pin, Settings } from "lucide-react";
+import { AlarmClock, BellOff, Ban, Check, ChevronDown, MoreHorizontal, Pin, Settings } from "lucide-react";
 import type { InboxCategory } from "@/lib/api";
 import { CHIP_COLORS, LookIcon } from "@/components/InboxViews";
 import { Avatar } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/ui/states";
 import { buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PICKER_FROM, pickerList } from "@/lib/shown";
 import { cn, starsText } from "@/lib/utils";
 
 export interface Conversation {
@@ -154,6 +156,7 @@ export function AccountSwitcher({
   conversationCounts,
   canManage,
   failed = false,
+  unreadBy = null,
 }: {
   accounts: AccountInfo[];
   selectedAccountId: number | null;
@@ -161,7 +164,11 @@ export function AccountSwitcher({
   conversationCounts: Map<number, { total: number; unread: number }>;
   canManage: boolean;
   failed?: boolean;
+  /** Unread chats per account from the one call that covers them all; used by the compact picker. */
+  unreadBy?: Record<string, number> | null;
 }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
   if (accounts.length === 0) {
     return (
       <div className="px-4 py-4 text-muted-foreground">
@@ -171,6 +178,85 @@ export function AccountSwitcher({
   }
 
   const selected = accounts.find((a) => a.id === selectedAccountId);
+  // A handful of accounts keeps the row of avatars; more than that gets the compact picker
+  const compact = accounts.length >= PICKER_FROM;
+  const unreadOf = (id: number) => unreadBy?.[String(id)] ?? conversationCounts.get(id)?.unread ?? 0;
+  const elsewhere = compact ? accounts.reduce((n, a) => n + (a.id === selectedAccountId ? 0 : unreadOf(a.id)), 0) : 0;
+  const downCount = compact ? accounts.filter(isDown).length : 0;
+
+  if (compact) {
+    const list = open ? pickerList(accounts, unreadOf, search) : [];
+    const close = () => { setOpen(false); setSearch(""); };
+    return (
+      <div>
+        <div className="flex min-h-14 items-center gap-1 py-1 pl-2 pr-2">
+          <button
+            type="button"
+            onClick={() => (open ? close() : setOpen(true))}
+            aria-expanded={open}
+            aria-controls="account-picker"
+            title="Switch account"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left hover:bg-accent/60"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{selected ? accountName(selected) : "Pick an account"}</span>
+              <span className={cn("block truncate text-xs", selected && isDown(selected) ? "text-destructive" : "text-muted-foreground")}>
+                {selected && isDown(selected)
+                  ? canManage ? "Disconnected, reconnect it in Accounts" : "Disconnected"
+                  : `${accounts.length} accounts${downCount ? `, ${downCount} not connected` : ""}`}
+              </span>
+            </span>
+            {elsewhere > 0 && <span title="Unread chats in your other accounts" className="flex shrink-0"><UnreadBadge count={elsewhere} /></span>}
+            <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+          </button>
+          {canManage && selected && (
+            <Link
+              href={`/accounts/${selected.id}`}
+              title="Account settings"
+              aria-label={`Settings for ${accountName(selected)}`}
+              className={buttonVariants({ variant: "ghost", size: "icon" })}
+            >
+              <Settings />
+            </Link>
+          )}
+        </div>
+        {open && (
+          <div id="account-picker" className="mx-2 mb-2 rounded-lg border">
+            <div className="border-b p-2">
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") close(); }}
+                placeholder="Search accounts"
+                aria-label="Search accounts"
+              />
+            </div>
+            <ul className="max-h-72 overflow-y-auto overscroll-contain p-1">
+              {list.map((acc) => (
+                <li key={acc.id}>
+                  <button
+                    type="button"
+                    onClick={() => { onSelect(acc.id); close(); }}
+                    aria-pressed={acc.id === selectedAccountId}
+                    className={cn(
+                      "flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left",
+                      acc.id === selectedAccountId ? "bg-accent font-medium text-accent-foreground" : "hover:bg-accent/60"
+                    )}
+                  >
+                    <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", isDown(acc) ? "bg-destructive" : "bg-success")} />
+                    <span className="min-w-0 flex-1 truncate">{accountName(acc)}</span>
+                    {isDown(acc) && <span className="shrink-0 text-xs text-destructive">Not connected</span>}
+                    <UnreadBadge count={unreadOf(acc.id)} />
+                  </button>
+                </li>
+              ))}
+              {list.length === 0 && <li className="px-2 py-3 text-muted-foreground">No account matches</li>}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>

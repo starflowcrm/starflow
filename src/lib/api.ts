@@ -683,6 +683,8 @@ export interface OrganizeInput {
 }
 
 export const inboxApi = {
+  /** Unread chats for every account the person may see, in one call. */
+  unreadByAccount: (): Promise<{ accounts: Record<string, number>; total: number }> => request("/inbox/unread-by-account"),
   setup: (accountId: number | null): Promise<InboxSetup> =>
     request(`/inbox/setup${accountId ? `?account_id=${accountId}` : ""}`),
   chats: (params: Record<string, string | number | boolean | null | undefined>) => {

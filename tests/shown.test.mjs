@@ -78,3 +78,22 @@ test("the menu starts with Home and Inbox for the owner, and a chatter has no Ho
   assert.ok(shell.includes("tabs: [home, inbox, accounts, vault]"));
   assert.ok(shell.includes("all: [inbox, vault, scripts, pay, analytics, help, settings]"));
 });
+
+test("the inbox account picker: unread first, then accounts that are down, then by name; the search narrows it", async () => {
+  const { pickerList, PICKER_FROM } = await import("../src/lib/shown.ts");
+  const acc = (id, display_name, username, session_status = "connected") => ({ id, phone: `+1555000${id}`, display_name, username, session_status });
+  const accounts = [acc(1, "Zara", "zara"), acc(2, "Aria", "aria"), acc(3, "Mika", "mika", "logged_out"), acc(4, "Bella", "bella")];
+  const unread = (id) => ({ 1: 4, 4: 1 })[id] ?? 0;
+  assert.deepEqual(pickerList(accounts, unread, "").map((a) => a.display_name), ["Zara", "Bella", "Mika", "Aria"]);
+  assert.deepEqual(pickerList(accounts, unread, " @ARI ").map((a) => a.id), [2]);
+  assert.deepEqual(pickerList(accounts, unread, "0003").map((a) => a.id), [3]);
+  assert.deepEqual(pickerList(accounts, unread, "nobody"), []);
+  // 2 to 5 accounts keep the row of avatars
+  assert.equal(PICKER_FROM, 6);
+  const src = readFileSync(new URL("../src/components/ConversationList.tsx", import.meta.url), "utf8");
+  assert.match(src, /accounts\.length >= PICKER_FROM/);
+  const page = readFileSync(new URL("../src/app/inbox/page.tsx", import.meta.url), "utf8");
+  // The counts for every account come from the one call, and only when the picker is shown
+  assert.match(page, /if \(!auth \|\| !manyAccounts\) return;/);
+  assert.match(page, /inboxApi\.unreadByAccount\(\)/);
+});

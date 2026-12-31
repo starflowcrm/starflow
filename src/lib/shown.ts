@@ -41,3 +41,18 @@ export function homeChange(now: number, prev: number): { up: boolean; text: stri
   const pct = ((now - prev) / prev) * 100;
   return { up: pct >= 0, text: `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(Math.abs(pct))}% vs before` };
 }
+
+/** From this many accounts on, the inbox shows the compact account picker instead of the row of avatars. */
+export const PICKER_FROM = 6;
+
+/** The inbox account picker: the search narrows by name, @username or phone; unread first, then accounts that are down, then by name. */
+export function pickerList<T extends { id: number; phone: string; display_name: string | null; username: string | null; session_status?: string | null }>(
+  accounts: T[], unread: (id: number) => number, search: string,
+): T[] {
+  const q = search.trim().toLowerCase().replace(/^@/, "");
+  const name = (a: T) => (a.display_name || a.phone || "").toLowerCase();
+  const down = (a: T) => !!a.session_status && a.session_status !== "connected";
+  return accounts
+    .filter((a) => !q || name(a).includes(q) || (a.username ?? "").toLowerCase().includes(q) || (a.phone ?? "").includes(q))
+    .sort((a, b) => unread(b.id) - unread(a.id) || Number(down(b)) - Number(down(a)) || name(a).localeCompare(name(b)));
+}

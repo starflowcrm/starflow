@@ -31,6 +31,14 @@ export const HELP_PAGES: HelpPage[] = [
         ],
       },
       {
+        heading: "The inbox with several accounts",
+        body: [
+          "With more than one account the inbox opens on All accounts: every chat you may see in one list, and each row says which account it came in on (via the account's name). Views, sort, search and Select work the same there. A reply always leaves from the chat's own account.",
+          "To work one account, pick it at the top of the list. From 6 accounts on that is a picker you can search, with unread accounts first and accounts that are not connected marked. All accounts is the first line of the picker. Starflow remembers your choice until you close the tab.",
+          "Under your own messages one grey tick means sent and not read yet, and two blue ticks mean the fan has read it. Hover over a tick, or tap it, to see that in words.",
+        ],
+      },
+      {
         heading: "Solo creators",
         body: [
           "If you work alone you can skip the chatters step. Pick Solo creator when you sign up, or change it later in Settings. The Get started page then shows the shorter list.",

@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlarmClock, BellOff, Ban, Check, ChevronDown, MoreHorizontal, Pin, Settings } from "lucide-react";
+import { AlarmClock, BellOff, Ban, Check, ChevronDown, Layers, MoreHorizontal, Pin, Settings } from "lucide-react";
 import type { InboxCategory } from "@/lib/api";
 import { CHIP_COLORS, LookIcon } from "@/components/InboxViews";
-import { Avatar } from "@/components/ui/avatar";
+import { Avatar, accountColor } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/ui/states";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PICKER_FROM, pickerList } from "@/lib/shown";
+import { PICKER_FROM, allLineShown, pickerList } from "@/lib/shown";
 import { cn, starsText } from "@/lib/utils";
 
 export interface Conversation {
@@ -157,10 +157,16 @@ export function AccountSwitcher({
   canManage,
   failed = false,
   unreadBy = null,
+  all = false,
+  onSelectAll,
 }: {
   accounts: AccountInfo[];
   selectedAccountId: number | null;
   onSelect: (id: number) => void;
+  /** The list shows every account at once. */
+  all?: boolean;
+  /** Set when there is more than one account: adds the "All accounts" choice. */
+  onSelectAll?: () => void;
   conversationCounts: Map<number, { total: number; unread: number }>;
   canManage: boolean;
   failed?: boolean;
@@ -181,7 +187,8 @@ export function AccountSwitcher({
   // A handful of accounts keeps the row of avatars; more than that gets the compact picker
   const compact = accounts.length >= PICKER_FROM;
   const unreadOf = (id: number) => unreadBy?.[String(id)] ?? conversationCounts.get(id)?.unread ?? 0;
-  const elsewhere = compact ? accounts.reduce((n, a) => n + (a.id === selectedAccountId ? 0 : unreadOf(a.id)), 0) : 0;
+  const unreadAll = accounts.reduce((n, a) => n + unreadOf(a.id), 0);
+  const elsewhere = compact && !all ? unreadAll - (selectedAccountId ? unreadOf(selectedAccountId) : 0) : 0;
   const downCount = compact ? accounts.filter(isDown).length : 0;
 
   if (compact) {
@@ -199,7 +206,7 @@ export function AccountSwitcher({
             className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left hover:bg-accent/60"
           >
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{selected ? accountName(selected) : "Pick an account"}</span>
+              <span className="block truncate font-medium">{all ? "All accounts" : selected ? accountName(selected) : "Pick an account"}</span>
               <span className={cn("block truncate text-xs", selected && isDown(selected) ? "text-destructive" : "text-muted-foreground")}>
                 {selected && isDown(selected)
                   ? canManage ? "Disconnected, reconnect it in Accounts" : "Disconnected"
@@ -232,6 +239,23 @@ export function AccountSwitcher({
               />
             </div>
             <ul className="max-h-72 overflow-y-auto overscroll-contain p-1">
+              {onSelectAll && allLineShown(search) && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => { onSelectAll(); close(); }}
+                    aria-pressed={all}
+                    className={cn(
+                      "flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left",
+                      all ? "bg-accent font-medium text-accent-foreground" : "hover:bg-accent/60"
+                    )}
+                  >
+                    <Layers aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">All accounts</span>
+                    <UnreadBadge count={unreadAll} />
+                  </button>
+                </li>
+              )}
               {list.map((acc) => (
                 <li key={acc.id}>
                   <button
@@ -250,7 +274,7 @@ export function AccountSwitcher({
                   </button>
                 </li>
               ))}
-              {list.length === 0 && <li className="px-2 py-3 text-muted-foreground">No account matches</li>}
+              {list.length === 0 && !(onSelectAll && allLineShown(search)) && <li className="px-2 py-3 text-muted-foreground">No account matches</li>}
             </ul>
           </div>
         )}
@@ -262,6 +286,21 @@ export function AccountSwitcher({
     <div>
       {accounts.length > 1 && (
         <div className="flex gap-1 overflow-x-auto overscroll-x-contain px-2 pt-2">
+          {onSelectAll && (
+            <button
+              type="button"
+              onClick={onSelectAll}
+              aria-pressed={all}
+              title="Every account in one list"
+              className={cn(
+                "flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-lg px-1 py-2 text-xs transition-colors",
+                all ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"
+              )}
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground"><Layers aria-hidden className="h-5 w-5" /></span>
+              <span className="w-full truncate text-center">All</span>
+            </button>
+          )}
           {accounts.map((acc) => {
             const active = acc.id === selectedAccountId;
             return (
@@ -286,7 +325,15 @@ export function AccountSwitcher({
           })}
         </div>
       )}
-      {selected && (
+      {all && (
+        <div className="flex min-h-14 items-center py-1 pl-4 pr-2">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">All accounts</div>
+            <div className="truncate text-xs text-muted-foreground">{accounts.length} accounts in one list</div>
+          </div>
+        </div>
+      )}
+      {selected && !all && (
         <div className="flex min-h-14 items-center gap-2 py-1 pl-4 pr-2">
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{accountName(selected)}</div>
@@ -387,7 +434,10 @@ export function ConversationList({
   onSwipe,
   footer,
   dimmed = false,
+  accountNames,
 }: {
+  /** The All accounts view: each row says which account the chat belongs to. */
+  accountNames?: Map<number, string>;
   /** These rows belong to the view that was on screen a moment ago; the new ones are on their way. */
   dimmed?: boolean;
   /** Phones: swipe a row left to archive it, right to mark it unread. */
@@ -475,6 +525,12 @@ export function ConversationList({
                     {myChatterId !== null && conv.assigned_chatter_id === myChatterId && <span className="shrink-0 text-xs text-info">Mine</span>}
                     <UnreadBadge count={conv.unread_count} />
                   </span>
+                  {accountNames && (
+                    <span data-row-account className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: accountColor(conv.telegram_account_id) }} />
+                      <span className="truncate">via {accountNames.get(conv.telegram_account_id) ?? "another account"}</span>
+                    </span>
+                  )}
                   <RowFacts
                     conv={conv}
                     now={now}

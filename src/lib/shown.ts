@@ -57,6 +57,21 @@ export function pickerList<T extends { id: number; phone: string; display_name: 
     .sort((a, b) => unread(b.id) - unread(a.id) || Number(down(b)) - Number(down(a)) || name(a).localeCompare(name(b)));
 }
 
+/** What the inbox opens on: the account the person last chose if it is still theirs, else every account
+ *  in one list when there is more than one, else the only account. */
+export function startScope(accounts: { id: number }[], remembered: string | null | undefined): "all" | number | null {
+  const id = Number(remembered);
+  if (remembered && remembered !== "all" && accounts.some((a) => a.id === id)) return id;
+  if (accounts.length > 1) return "all";
+  return accounts[0]?.id ?? null;
+}
+
+/** The "All accounts" line of the picker stays while the search is empty or spells part of it. */
+export function allLineShown(search: string): boolean {
+  const q = search.trim().toLowerCase();
+  return !q || "all accounts".includes(q);
+}
+
 /** What the list under the folder box offers: the folders that match what is typed, and whether a new one can be made. */
 export function folderChoices(folders: string[], typed: string, picked = typed) {
   const all = Array.from(new Set(folders.map((f) => f.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));

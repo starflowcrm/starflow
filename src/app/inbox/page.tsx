@@ -1,6 +1,6 @@
 "use client";
 
-import { PICKER_FROM } from "@/lib/shown";
+import { PICKER_FROM, startScope } from "@/lib/shown";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -110,6 +110,8 @@ interface ChatterOption {
 }
 
 const NOTIFY_KEY = "starflow_notify";
+// What the list showed last in this tab: one account's id, or "all"
+const SCOPE_KEY = "starflow_inbox_scope";
 
 /** A short, soft two-tone chime. No sound file needed. */
 function chime() {
@@ -169,6 +171,14 @@ export default function InboxPage() {
   }, []);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+  // Every account in one list. The default with more than one account; a reply still leaves from the chat's own account
+  const [allAccounts, setAllAccounts] = useState(false);
+  // Set once the address or the person has chosen what the list shows, so loading the accounts again leaves it alone
+  const scopeChosenRef = useRef(false);
+  const rememberScope = (scope: "all" | number) => {
+    scopeChosenRef.current = true;
+    try { sessionStorage.setItem(SCOPE_KEY, String(scope)); } catch { /* no storage here */ }
+  };
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [threadLoading, setThreadLoading] = useState(false);
@@ -190,12 +200,14 @@ export default function InboxPage() {
     kept.messages = change(kept.messages);
     if (selectedConvIdRef.current === convId) setMessages(kept.messages);
   }, []);
-  const listKey = `${selectedAccountId}|${view}|${sort}`;
+  // The account the list is about; none in the All accounts view
+  const scopeAccount = allAccounts ? null : selectedAccountId;
+  const listKey = `${allAccounts ? "all" : selectedAccountId}|${view}|${sort}`;
   const lastAskRef = useRef("");
   const rowsBusyRef = useRef(false);
   // What the live handlers need to know about the list, without subscribing again
-  const listRef = useRef<{ rows: Conversation[] | null; view: string; sort: string; account: number | null }>({ rows: null, view: "open", sort: "", account: null });
-  listRef.current = { rows, view, sort, account: selectedAccountId };
+  const listRef = useRef<{ rows: Conversation[] | null; view: string; sort: string; account: number | null; all: boolean }>({ rows: null, view: "open", sort: "", account: null, all: false });
+  listRef.current = { rows, view, sort, account: scopeAccount, all: allAccounts };
   // Chats that changed live while a full reload was on its way
   const liveLogsRef = useRef(new Set<Map<number, Conversation>>());
   // Live message ids already counted on a row, so a repeated event never counts twice
@@ -333,7 +345,7 @@ export default function InboxPage() {
 
   // The visible list: filtered, sorted and counted on the server
   useEffect(() => {
-    if (!auth || !selectedAccountId) return;
+    if (!auth || (!allAccounts && !scopeAccount)) return;
     let stale = false;
     // A tap on a view, an account or a sort is answered at once; quiet reloads wait a beat
     const ask = `${listKey}|${rowsLimit}`;
@@ -343,7 +355,9 @@ export default function InboxPage() {
     const timer = setTimeout(() => {
       // This request also covers whatever a live change was waiting to ask for
       if (reloadTimerRef.current) { clearTimeout(reloadTimerRef.current); reloadTimerRef.current = null; }
-      const params: Record<string, string | number | boolean> = { account_id: selectedAccountId, limit: rowsLimit };
+      // Without an account the server lists every account this person may see
+      const params: Record<string, string | number | boolean> = { limit: rowsLimit };
+      if (scopeAccount) params.account_id = scopeAccount;
       if (sort) params.sort = sort;
       if (view === "archived") params.archived = true;
       else if (view === "snoozed") params.snoozed = true;
@@ -368,7 +382,7 @@ export default function InboxPage() {
         });
     }, wait);
     return () => { stale = true; clearTimeout(timer); };
-  }, [auth, selectedAccountId, listKey, view, sort, rowsLimit, listTick, rowsTick]);
+  }, [auth, allAccounts, scopeAccount, listKey, view, sort, rowsLimit, listTick, rowsTick]);
 
   // Many accounts: the compact picker's unread counts, all accounts in one call
   const [unreadBy, setUnreadBy] = useState<Record<string, number> | null>(null);
@@ -384,14 +398,14 @@ export default function InboxPage() {
 
   // The view chips and their counts
   useEffect(() => {
-    if (!auth || !selectedAccountId) return;
+    if (!auth || (!allAccounts && !scopeAccount)) return;
     let stale = false;
     const timer = setTimeout(() => {
       setupAtRef.current = Date.now();
-      inboxApi.setup(selectedAccountId).then((data) => { if (!stale) setSetup(data); }).catch(() => {});
+      inboxApi.setup(scopeAccount).then((data) => { if (!stale) setSetup(data); }).catch(() => {});
     }, 150);
     return () => { stale = true; clearTimeout(timer); };
-  }, [auth, selectedAccountId, listTick, setupTick]);
+  }, [auth, allAccounts, scopeAccount, listTick, setupTick]);
 
   // The rows on screen stay until the new view's rows arrive
   const changeView = (next: string) => { setView(next); setSort(""); setRowsLimit(ROWS_STEP); setPicked(null); };
@@ -405,6 +419,15 @@ export default function InboxPage() {
       setAccounts(active);
       if (active.length > 0) {
         setSelectedAccountId((prev) => (prev != null && active.some((x: AccountInfo) => x.id === prev) ? prev : active[0].id));
+      }
+      // First load: the account chosen last time in this tab, else every account in one list when there are several
+      if (!scopeChosenRef.current) {
+        scopeChosenRef.current = true;
+        let remembered: string | null = null;
+        try { remembered = sessionStorage.getItem(SCOPE_KEY); } catch { /* no storage here */ }
+        const start = startScope(active, remembered);
+        if (start === "all") setAllAccounts(true);
+        else if (start) setSelectedAccountId(start);
       }
     } catch (err) {
       setListError(errorMessage(err, "Could not load accounts"));
@@ -501,7 +524,7 @@ export default function InboxPage() {
     const fromUrl = asked.get("c");
     // Home links to one account's chats: /inbox?account=7
     const account = Number(asked.get("account")) || null;
-    if (account) setSelectedAccountId(account);
+    if (account) { scopeChosenRef.current = true; setAllAccounts(false); setSelectedAccountId(account); }
     if (fromUrl) openWantedRef.current = Number(fromUrl) || null;
     if (fromUrl || account) window.history.replaceState(null, "", "/inbox");
     const onMessage = (event: MessageEvent) => {
@@ -609,7 +632,7 @@ export default function InboxPage() {
       setupSoon();
       const list = listRef.current;
       const listed = list.rows?.some((r) => r.id === conv.id) ?? false;
-      const missing = !listed && conv.telegram_account_id === list.account;
+      const missing = !listed && (list.all || conv.telegram_account_id === list.account);
       const moved = !!before && (
         before.status !== conv.status || before.assigned_chatter_id !== conv.assigned_chatter_id
         || !!before.archived !== !!conv.archived || (before.category_id ?? null) !== (conv.category_id ?? null));
@@ -796,7 +819,18 @@ export default function InboxPage() {
     }
   };
 
+  const handleSelectAll = () => {
+    rememberScope("all");
+    setAllAccounts(true);
+    setPicked(null);
+  };
+
+  // Which account each row belongs to, shown on the rows of the All accounts view
+  const accountNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.display_name || a.phone])), [accounts]);
+
   const handleSelectAccount = (accountId: number) => {
+    rememberScope(accountId);
+    setAllAccounts(false);
     setSelectedAccountId(accountId);
     setPicked(null);
     if (selectedConv && selectedConv.telegram_account_id !== accountId) closeConversation();
@@ -1125,8 +1159,10 @@ export default function InboxPage() {
             <div className={cn("shrink-0 border-b", searchMode && "max-sm:hidden")}>
               <AccountSwitcher
                 accounts={accounts}
-                selectedAccountId={selectedAccountId}
+                selectedAccountId={scopeAccount}
                 onSelect={handleSelectAccount}
+                all={allAccounts}
+                onSelectAll={accounts.length > 1 ? handleSelectAll : undefined}
                 conversationCounts={conversationCounts}
                 unreadBy={unreadBy}
                 canManage={canManage}
@@ -1272,6 +1308,7 @@ export default function InboxPage() {
                 dimmed={rows !== null && rowsKey !== listKey}
                 selectedId={selectedConv?.id ?? null}
                 onSelect={handleSelectConversation}
+                accountNames={allAccounts ? accountNames : undefined}
                 myChatterId={myChatterId}
                 categories={setup?.categories}
                 chatterNames={chatterNames}
@@ -1284,7 +1321,7 @@ export default function InboxPage() {
                 onMore={setup ? (conv) => setOrganizing([conv]) : undefined}
                 onSwipe={handleSwipe}
                 emptyTitle={listError ? "Could not load your chats" : view === "open" ? "No conversations yet" : "Nothing here"}
-                emptyText={listError ? "Your chats are safe. Check your connection, then press Try again above." : view === "open" ? "Chats show up here as soon as a fan writes to this account." : "No chats match this view right now."}
+                emptyText={listError ? "Your chats are safe. Check your connection, then press Try again above." : view === "open" ? (allAccounts ? "Chats show up here as soon as a fan writes to one of your accounts." : "Chats show up here as soon as a fan writes to this account.") : "No chats match this view right now."}
                 footer={rowsTotal !== null && rows !== null && rowsTotal > rows.length ? (
                   <div className="px-3 pb-4 text-center">
                     {rowsLimit < 200

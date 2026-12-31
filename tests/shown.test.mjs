@@ -121,3 +121,27 @@ test("the read ticks never claim delivered and the folder boxes no longer use th
     assert.match(text, /<FolderPicker /);
   }
 });
+
+test("the inbox opens on every account when there are several, and remembers the one chosen in this tab", async () => {
+  const { startScope, allLineShown } = await import("../src/lib/shown.ts");
+  const three = [{ id: 4 }, { id: 7 }, { id: 9 }];
+  assert.equal(startScope(three, null), "all");
+  assert.equal(startScope(three, "all"), "all");
+  assert.equal(startScope(three, "7"), 7);
+  // An account that is no longer theirs (another login in the same tab) is not opened
+  assert.equal(startScope(three, "12"), "all");
+  assert.equal(startScope([{ id: 4 }], null), 4);
+  assert.equal(startScope([{ id: 4 }], "all"), 4);
+  assert.equal(startScope([], null), null);
+  assert.equal(allLineShown(""), true);
+  assert.equal(allLineShown(" All "), true);
+  assert.equal(allLineShown("eden"), false);
+  const page = readFileSync(new URL("../src/app/inbox/page.tsx", import.meta.url), "utf8");
+  // In the All view the list and the chips are asked for without an account; a chosen account still narrows them
+  assert.match(page, /if \(scopeAccount\) params\.account_id = scopeAccount;/);
+  assert.match(page, /inboxApi\.setup\(scopeAccount\)/);
+  // A reply leaves from the chat's own account, whatever the list shows
+  assert.match(page, /conversationAccountId=\{selectedConv\.telegram_account_id\}/);
+  const list = readFileSync(new URL("../src/components/ConversationList.tsx", import.meta.url), "utf8");
+  assert.match(list, /via \{accountNames\.get\(conv\.telegram_account_id\)/);
+});

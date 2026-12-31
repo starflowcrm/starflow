@@ -7,7 +7,7 @@ import { ChevronLeft, Megaphone, MessageSquare, Pin, Plus, RefreshCw, Star, Tras
 import { AppShell } from "@/components/shell/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { saveThenClose } from "@/lib/guard";
-import { aboutUsd, starRate } from "@/lib/shown";
+import { aboutUsd, starRate, starsSubtotal } from "@/lib/shown";
 import { useBusy } from "@/lib/useBusy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,27 @@ function BalanceRow({ name, where, s, extra }: { name: string; where: string; s:
   );
 }
 
-/** Every place Stars can sit, in one list: creator accounts, bots, channels. */
+/** One kind of place Stars can sit (accounts, bots or channels): a heading with its subtotal, then its rows. */
+function BalanceGroup({ title, rows, empty, children }: { title: string; rows: StarsOf[]; empty: string; children: React.ReactNode }) {
+  const rate = useContext(Rate);
+  const sum = starsSubtotal(rows);
+  return (
+    <section aria-label={title} className="border-t pt-3 first:border-t-0 first:pt-0">
+      <div className="flex items-baseline gap-3">
+        <h3 className="min-w-0 flex-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title} <span className="font-normal">({rows.length})</span></h3>
+        {rows.length > 0 && (
+          <p className="text-right text-sm">
+            <span className="font-semibold text-success">{stars(sum.stars)} Stars</span>{" "}
+            <span className="text-muted-foreground">{aboutUsd(sum.stars, rate)}{sum.unread > 0 ? `, ${sum.unread} not read` : ""}</span>
+          </p>
+        )}
+      </div>
+      {rows.length === 0 ? <p className="py-2 text-sm text-muted-foreground">{empty}</p> : <ul className="divide-y">{children}</ul>}
+    </section>
+  );
+}
+
+/** Every place Stars can sit, in three groups: creator accounts, bots, channels. */
 function Balances() {
   // Money: last time's numbers show only while the fresh ones load. They are asked for again on
   // every visit, and dropped after anything is saved anywhere (lib/cache.ts).
@@ -86,19 +106,25 @@ function Balances() {
       {!data && !error && <ListSkeleton rows={2} className="border-0" />}
       {data && (
         <>
-          <ul className="divide-y">
-            {data.bots.map((b) => (
-              <BalanceRow key={b.username} name={`@${b.username}`} where="Bot: locked media, tips and invoices"
-                extra={b.error ? undefined : `earned ${stars(b.earned)}, withdrawn ${stars(b.withdrawn)}`} s={b} />
-            ))}
-            {data.channels.map((c) => (
-              <BalanceRow key={c.id} name={c.title} where={c.kind === "channel" ? "Channel: paid posts, subscriptions, Star reactions" : "Group"}
-                extra={c.earned != null ? `earned ${stars(c.earned)}, ready to withdraw ${stars(c.available)}` : undefined} s={c} />
-            ))}
-            {data.accounts.map((a) => (
-              <BalanceRow key={a.account_id} name={a.name} where="Creator account: paid messages and gifts" s={a} />
-            ))}
-          </ul>
+          <div className="space-y-3">
+            <BalanceGroup title="Accounts" rows={data.accounts} empty="No creator account connected yet.">
+              {data.accounts.map((a) => (
+                <BalanceRow key={a.account_id} name={a.name} where="Creator account: paid messages and gifts" s={a} />
+              ))}
+            </BalanceGroup>
+            <BalanceGroup title="Bots" rows={data.bots} empty="No bot connected yet.">
+              {data.bots.map((b) => (
+                <BalanceRow key={b.username} name={`@${b.username}`} where="Bot: locked media, tips and invoices"
+                  extra={b.error ? undefined : `earned ${stars(b.earned)}, withdrawn ${stars(b.withdrawn)}`} s={b} />
+              ))}
+            </BalanceGroup>
+            <BalanceGroup title="Channels" rows={data.channels} empty="No channel or group added yet.">
+              {data.channels.map((c) => (
+                <BalanceRow key={c.id} name={c.title} where={c.kind === "channel" ? "Channel: paid posts, subscriptions, Star reactions" : "Group"}
+                  extra={c.earned != null ? `earned ${stars(c.earned)}, ready to withdraw ${stars(c.available)}` : undefined} s={c} />
+              ))}
+            </BalanceGroup>
+          </div>
           <p className="mt-3 text-sm text-muted-foreground">
             Recorded in Starflow so far: {Object.entries(data.recorded).map(([k, v]) => `${v.sales} sales paid to a ${k} (${stars(v.stars)} Stars)`).join(", ") || "no sales yet"}.
             Withdrawing happens in Telegram, by the owner of the bot or channel. <Link className="text-brand underline" href="/docs/how-fans-pay">How fans can pay you</Link>

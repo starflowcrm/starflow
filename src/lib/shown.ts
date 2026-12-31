@@ -16,3 +16,15 @@ export function starRate(fromServer: unknown, known = 0.013): number {
 export function aboutUsd(stars: number | null | undefined, rate: number): string {
   return stars == null ? "" : `about $${(stars * rate).toFixed(2)}`;
 }
+
+/** The Stars of one group on the Channels page (accounts, bots or channels) added up. A balance
+ *  that could not be read is left out of the sum and counted, so the subtotal never passes for the whole. */
+export function starsSubtotal(rows: { balance?: number | null; error?: string }[]): { stars: number; unread: number } {
+  let stars = 0;
+  let unread = 0;
+  for (const r of rows) {
+    if (r.error || r.balance == null) unread += 1;
+    else stars += r.balance;
+  }
+  return { stars, unread };
+}

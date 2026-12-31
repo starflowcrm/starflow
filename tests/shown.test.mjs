@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { faceOf, starRate, aboutUsd } from "../src/lib/shown.ts";
+import { faceOf, starRate, aboutUsd, starsSubtotal } from "../src/lib/shown.ts";
 
 const source = (file) => readFileSync(new URL(`../src/app/${file}`, import.meta.url), "utf8");
 
@@ -39,4 +39,17 @@ test("the account page and the Channels page use these rules, and Channels has n
   assert.ok(source("accounts/[id]/page.tsx").includes("faceOf("));
   assert.ok(source("channels/page.tsx").includes("starRate("));
   assert.ok(!/USD_PER_STAR\s*=/.test(source("channels/page.tsx")));
+});
+
+// Stage 20: "Where your Stars are" is three headed groups, each with its own subtotal
+test("a group's subtotal adds only the balances that could be read, and says how many could not", () => {
+  assert.deepEqual(starsSubtotal([{ balance: 120 }, { balance: 30 }, { balance: 0 }]), { stars: 150, unread: 0 });
+  assert.deepEqual(starsSubtotal([{ balance: 120 }, { error: "Telegram did not answer" }, { balance: null }]), { stars: 120, unread: 2 });
+  assert.deepEqual(starsSubtotal([]), { stars: 0, unread: 0 });
+});
+
+test("Where your Stars are lists Accounts, then Bots, then Channels", () => {
+  const page = source("channels/page.tsx");
+  const at = (title) => page.indexOf(`<BalanceGroup title="${title}"`);
+  assert.ok(at("Accounts") > 0 && at("Accounts") < at("Bots") && at("Bots") < at("Channels"));
 });

@@ -89,8 +89,9 @@ function Tick({ read }: { read: boolean }) {
   return (
     <button type="button" data-tick={read ? "read" : "sent"} aria-label={words}
       onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }} onBlur={() => setOpen(false)}
-      className={cn("group/tick relative -my-1 flex h-6 w-6 shrink-0 cursor-default items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", read ? "text-info" : "opacity-60")}>
-      <Icon aria-hidden className="h-4 w-4" strokeWidth={read ? 2.5 : 2} />
+      className={cn("group/tick relative -my-1 flex h-6 w-6 shrink-0 cursor-default items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", read && "text-info")}>
+      {/* The sent tick stays muted; the dimming is on the icon so the words above it stay solid */}
+      <Icon aria-hidden className={cn("h-4 w-4", !read && "opacity-60")} strokeWidth={read ? 2.5 : 2} />
       <span role="tooltip" className={cn("pointer-events-none absolute bottom-full right-0 z-10 mb-1 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-float group-hover/tick:block group-focus-visible/tick:block", open ? "block" : "hidden")}>{words}</span>
     </button>
   );

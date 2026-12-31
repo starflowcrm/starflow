@@ -482,9 +482,23 @@ function thumbsFor(owner: string | null) {
   emptyThumbs();
 }
 
+export interface VaultChatItem { id: number; name: string; media_type: "photo" | "video"; file_id: string; default_star_price: number; account_id: number | null; folder_id: number | null; created_at: string | null; has_server_copy: boolean }
+export interface VaultChatFolder { id: number; name: string; parent_id: number | null; sort_order: number; account_id: number | null }
+
 export const vaultApi = {
   list: (accountId?: number) =>
     request(accountId ? `/vault/?account_id=${accountId}` : "/vault/"),
+  /** What can be sent in one chat (the chat's own account's vault and items with no account), with
+   *  a mark on each item this fan was already sent or already bought. One request for the whole list. */
+  forChat: (conversationId: number): Promise<{ account_id: number; items: VaultChatItem[]; folders: VaultChatFolder[]; marks: Record<string, "sent" | "bought"> }> =>
+    request(`/vault/for-chat/${conversationId}`),
+  /** The item in full from the server's own copy, as a local object URL. The caller revokes it. */
+  fileUrl: async (id: number): Promise<string> => {
+    const token = getToken();
+    const res = await send(`/vault/${id}/file`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Could not load this item in full");
+    return URL.createObjectURL(await res.blob());
+  },
   upload: (formData: FormData) => requestForm("/vault/", formData),
   delete: (id: number) =>
     request(`/vault/${id}`, { method: "DELETE" }),

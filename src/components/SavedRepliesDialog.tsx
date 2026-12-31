@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FolderPicker } from "@/components/ui/folder-picker";
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/states";
@@ -74,8 +75,7 @@ export function SavedRepliesDialog({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="sr-folder">Folder (optional)</Label>
-                <Input id="sr-folder" list="sr-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Greetings" maxLength={60} />
-                <datalist id="sr-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+                <FolderPicker id="sr-folder" value={folder} onChange={setFolder} folders={folders} placeholder="Greetings" maxLength={60} />
               </div>
             </div>
             <div className="space-y-1.5">

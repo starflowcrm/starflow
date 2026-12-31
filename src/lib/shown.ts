@@ -56,3 +56,14 @@ export function pickerList<T extends { id: number; phone: string; display_name: 
     .filter((a) => !q || name(a).includes(q) || (a.username ?? "").toLowerCase().includes(q) || (a.phone ?? "").includes(q))
     .sort((a, b) => unread(b.id) - unread(a.id) || Number(down(b)) - Number(down(a)) || name(a).localeCompare(name(b)));
 }
+
+/** What the list under the folder box offers: the folders that match what is typed, and whether a new one can be made. */
+export function folderChoices(folders: string[], typed: string, picked = typed) {
+  const all = Array.from(new Set(folders.map((f) => f.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const name = typed.trim();
+  // Opened without typing (the box still holds the chosen folder): show every folder
+  const needle = name === picked.trim() ? "" : name.toLowerCase();
+  const shown = needle ? all.filter((f) => f.toLowerCase().includes(needle)) : all;
+  const create = !!name && !all.some((f) => f.toLowerCase() === name.toLowerCase());
+  return { shown, create, name };
+}

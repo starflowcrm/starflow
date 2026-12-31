@@ -7,6 +7,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { SectionTabs, scriptsAndGamesTabs } from "@/components/shell/SectionTabs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FolderPicker } from "@/components/ui/folder-picker";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyState, ListSkeleton, Loading, Notice } from "@/components/ui/states";
 import {
@@ -398,7 +399,9 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
               </>
             )}
             {!isSeq && <label className="text-sm">Shortcut, typed after /<Input value={body.shortcut} onChange={(e) => set({ shortcut: e.target.value })} maxLength={30} placeholder="hello" /></label>}
-            <label className="text-sm">Folder<Input value={body.folder} onChange={(e) => set({ folder: e.target.value })} maxLength={40} list="script-folders" /></label>
+            <div className="text-sm"><label htmlFor="script-folder">Folder</label>
+              <FolderPicker id="script-folder" value={body.folder} onChange={(folder) => set({ folder })} folders={lib.scripts.map((s) => s.folder)} maxLength={40} disabled={!canEdit || busy} />
+            </div>
             <label className="text-sm">Tags, with commas<Input value={body.tags.join(", ")} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trimStart()) })} /></label>
             <label className="text-sm">Who it is for
               <Select value={body.account_id ?? ""} onChange={(e) => set({ account_id: e.target.value ? Number(e.target.value) : null })}>
@@ -498,7 +501,6 @@ function Editor({ lib, id, start, canEdit, onClose, onSaved }: {
           </ol>
           {isSeq && <p className="text-xs text-muted-foreground">A sequence never sends itself. In a chat it shows the next step above the message box, and the chatter taps to load it, can change it, and presses send.</p>}
         </fieldset>
-        <datalist id="script-folders">{Array.from(new Set(lib.scripts.map((s) => s.folder).filter(Boolean))).map((f) => <option key={f} value={f} />)}</datalist>
         {stats && stats.total.sends > 0 && (
           <div className="mt-3 rounded-lg border p-3 text-sm">
             <div className="font-medium">How it is doing</div>

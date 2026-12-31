@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { faceOf, starRate, aboutUsd, starsSubtotal, landingFor, homeChange } from "../src/lib/shown.ts";
+import { faceOf, starRate, aboutUsd, starsSubtotal, landingFor, homeChange, folderChoices } from "../src/lib/shown.ts";
 import { isMoney } from "../src/lib/cache.ts";
 
 const source = (file) => readFileSync(new URL(`../src/app/${file}`, import.meta.url), "utf8");
@@ -96,4 +96,28 @@ test("the inbox account picker: unread first, then accounts that are down, then 
   // The counts for every account come from the one call, and only when the picker is shown
   assert.match(page, /if \(!auth \|\| !manyAccounts\) return;/);
   assert.match(page, /inboxApi\.unreadByAccount\(\)/);
+});
+
+test("the folder box offers the folders that match and lets a new name be made", () => {
+  const folders = ["Upsell", "Greetings", "", "Greetings", " Goodnight "];
+  // Opened without typing: every folder once, in order, nothing to create
+  assert.deepEqual(folderChoices(folders, ""), { shown: ["Goodnight", "Greetings", "Upsell"], create: false, name: "" });
+  // The box still holds the chosen folder: the whole list shows, not only that one
+  assert.deepEqual(folderChoices(folders, "Upsell", "Upsell").shown, ["Goodnight", "Greetings", "Upsell"]);
+  // Typing narrows, and a name that does not exist can be created
+  assert.deepEqual(folderChoices(folders, "gree", ""), { shown: ["Greetings"], create: true, name: "gree" });
+  // An existing name in other letter case is not offered as new
+  assert.equal(folderChoices(folders, "greetings", "").create, false);
+  assert.deepEqual(folderChoices(folders, "  New Year  ", "Upsell"), { shown: [], create: true, name: "New Year" });
+});
+
+test("the read ticks never claim delivered and the folder boxes no longer use the browser's own list", () => {
+  const thread = readFileSync(new URL("../src/components/MessageThread.tsx", import.meta.url), "utf8");
+  assert.match(thread, /read: "Read by the fan", sent: "Sent, not read yet"/);
+  assert.doesNotMatch(thread, /deliver/i);
+  for (const file of ["../src/app/scripts/page.tsx", "../src/components/SavedRepliesDialog.tsx"]) {
+    const text = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /<datalist|list="/);
+    assert.match(text, /<FolderPicker /);
+  }
 });

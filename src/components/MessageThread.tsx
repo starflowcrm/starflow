@@ -73,15 +73,36 @@ function formatDay(dateStr: string) {
   });
 }
 
+/** What the tick under a sent message means, in plain words. Telegram tells us when it was read and nothing in between, so there are two states. */
+export const TICK_WORDS = { read: "Read by the fan", sent: "Sent, not read yet" } as const;
+
+/** One tick = sent, two blue ticks = read. Hover, keyboard focus or a tap shows the words. */
+function Tick({ read }: { read: boolean }) {
+  const [open, setOpen] = useState(false);
+  const words = read ? TICK_WORDS.read : TICK_WORDS.sent;
+  const Icon = read ? CheckCheck : Check;
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setOpen(false), 2500);
+    return () => clearTimeout(t);
+  }, [open]);
+  return (
+    <button type="button" data-tick={read ? "read" : "sent"} aria-label={words}
+      onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }} onBlur={() => setOpen(false)}
+      className={cn("group/tick relative -my-1 flex h-6 w-6 shrink-0 cursor-default items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", read ? "text-info" : "opacity-60")}>
+      <Icon aria-hidden className="h-4 w-4" strokeWidth={read ? 2.5 : 2} />
+      <span role="tooltip" className={cn("pointer-events-none absolute bottom-full right-0 z-10 mb-1 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-float group-hover/tick:block group-focus-visible/tick:block", open ? "block" : "hidden")}>{words}</span>
+    </button>
+  );
+}
+
 function Meta({ msg, read }: { msg: Message; read?: boolean }) {
   return (
-    <div className="mt-1 flex items-center justify-end gap-1 text-xs tabular-nums opacity-75">
-      {msg.is_outgoing && msg.sent_by && <span className="mr-auto truncate pr-2">{msg.sent_by.name}</span>}
-      {msg.edited && !msg.deleted && <span>edited</span>}
-      {formatTimestamp(msg.timestamp)}
-      {msg.is_outgoing && (read
-        ? <CheckCheck role="img" aria-label="Read" className="h-3.5 w-3.5" />
-        : <Check role="img" aria-label="Sent" className="h-3.5 w-3.5" />)}
+    <div className="mt-1 flex items-center justify-end gap-1 text-xs tabular-nums">
+      {msg.is_outgoing && msg.sent_by && <span className="mr-auto truncate pr-2 opacity-75">{msg.sent_by.name}</span>}
+      {msg.edited && !msg.deleted && <span className="opacity-75">edited</span>}
+      <span className="opacity-75">{formatTimestamp(msg.timestamp)}</span>
+      {msg.is_outgoing && <Tick read={!!read} />}
     </div>
   );
 }
@@ -113,7 +134,7 @@ function usePinTip(msg: Message, onChanged?: (msg: Message) => void) {
   return { busy, problem, toggle };
 }
 
-function TipBubble({ tip, msg, onChanged }: { tip: NonNullable<ReturnType<typeof parseTip>>; msg: Message; onChanged?: (msg: Message) => void }) {
+function TipBubble({ tip, msg, read, onChanged }: { tip: NonNullable<ReturnType<typeof parseTip>>; msg: Message; read?: boolean; onChanged?: (msg: Message) => void }) {
   const { busy, problem, toggle } = usePinTip(msg, onChanged);
   const canPin = msg.is_outgoing && !msg.deleted && !!msg.telegram_message_id;
   return (
@@ -138,7 +159,7 @@ function TipBubble({ tip, msg, onChanged }: { tip: NonNullable<ReturnType<typeof
           </Button>
         )}
         {problem && <p role="alert" className="mt-2 rounded-lg bg-black/15 p-2 text-xs">{problem}</p>}
-        <Meta msg={msg} />
+        <Meta msg={msg} read={read} />
       </div>
     </div>
   );
@@ -166,7 +187,7 @@ export function PinnedTipBar({ msg, onChanged }: { msg: Message; onChanged?: (ms
   );
 }
 
-function LockedMediaBubble({ locked, msg }: { locked: NonNullable<ReturnType<typeof parseLockedMedia>>; msg: Message }) {
+function LockedMediaBubble({ locked, msg, read }: { locked: NonNullable<ReturnType<typeof parseLockedMedia>>; msg: Message; read?: boolean }) {
   const Icon = locked.unlocked ? ImageIcon : Lock;
   return (
     <div className={cn("w-64 max-w-[85%] overflow-hidden rounded-xl", bubbleClass(msg.is_outgoing))}>
@@ -180,7 +201,7 @@ function LockedMediaBubble({ locked, msg }: { locked: NonNullable<ReturnType<typ
           {locked.unlocked ? `Unlocked for ${starsText(locked.stars)}` : `${starsText(locked.stars)} to unlock`}
         </div>
         {locked.caption && <div className="mt-1 whitespace-pre-wrap break-words">{locked.caption}</div>}
-        <Meta msg={msg} />
+        <Meta msg={msg} read={read} />
       </div>
     </div>
   );
@@ -312,6 +333,7 @@ export function MessageThread({
           const prev = messages[i - 1];
           const newDay = !prev || new Date(prev.timestamp).toDateString() !== new Date(msg.timestamp).toDateString();
           const grouped = !newDay && prev.is_outgoing === msg.is_outgoing;
+          const read = !!readUpTo && !!msg.telegram_message_id && msg.telegram_message_id <= readUpTo;
           return (
             <Fragment key={msg.id}>
               {newDay && (
@@ -319,9 +341,9 @@ export function MessageThread({
               )}
               <div className={cn("flex", grouped ? "mt-1" : "mt-3", msg.is_outgoing ? "justify-end" : "justify-start")}>
                 {locked ? (
-                  <LockedMediaBubble locked={locked} msg={msg} />
+                  <LockedMediaBubble locked={locked} msg={msg} read={read} />
                 ) : tip ? (
-                  <TipBubble tip={tip} msg={msg} onChanged={onMessageChanged} />
+                  <TipBubble tip={tip} msg={msg} read={read} onChanged={onMessageChanged} />
                 ) : (
                   <div
                     className={cn("group/msg relative max-w-[85%] select-text rounded-xl px-3.5 py-2.5 md:max-w-[70%]", bubbleClass(msg.is_outgoing), msg.deleted && "opacity-60")}
@@ -341,7 +363,7 @@ export function MessageThread({
                     {msg.media && <div className={cn(msg.text && "mb-1.5")}><MessageMedia messageId={msg.id} media={msg.media} /></div>}
                     {msg.text && <div className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed">{msg.text}</div>}
                     {msg.deleted && <div className="text-xs italic text-muted-foreground">Deleted in Telegram</div>}
-                    <Meta msg={msg} read={!!readUpTo && !!msg.telegram_message_id && msg.telegram_message_id <= readUpTo} />
+                    <Meta msg={msg} read={read} />
                     {onReply && !msg.deleted && msg.telegram_message_id && (
                       <button
                         type="button"

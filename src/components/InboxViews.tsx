@@ -379,6 +379,8 @@ const LEGEND: [string, string][] = [
   ["Muted", "The chat stays in the list but looks quiet. Archived chats leave the list until you open the Archived tab."],
   ["Category and tags", "One category per fan, set by hand. Tags are free labels, as many as you like."],
   ["Smart category", "A tab that fills itself from a rule, like Gone quiet. Edit it to change the numbers."],
+  ["One grey tick, in an open chat", "Your message was sent and the fan has not read it yet. Hover over the tick, or tap it, to see this in words."],
+  ["Two blue ticks, in an open chat", "The fan has read your message."],
 ];
 
 /** Categories, filters and the explainer for everything a row shows. */

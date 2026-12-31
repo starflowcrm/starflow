@@ -23,6 +23,14 @@ export const HELP_PAGES: HelpPage[] = [
         ],
       },
       {
+        heading: "Home",
+        body: [
+          "The owner lands on Home after signing in, and the logo brings you back to it. It shows what you earned today, in the last 7 days and in the last 30 days, each against the period before. The numbers follow the same rules as Analytics (Earned, refunds out), so the two pages always agree.",
+          "Under the money is every account in one list: connected or not, unread chats, and what it earned. Accounts that are down and accounts with unread chats come first. Tap an account to open the inbox on it. Needs attention lists chats waiting for an answer, accounts that are not connected and bots with a problem, each with a link to where it is fixed.",
+          "Chatters do not have Home. They land on the inbox and never see agency money.",
+        ],
+      },
+      {
         heading: "Solo creators",
         body: [
           "If you work alone you can skip the chatters step. Pick Solo creator when you sign up, or change it later in Settings. The Get started page then shows the shorter list.",

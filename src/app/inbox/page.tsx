@@ -391,7 +391,7 @@ export default function InboxPage() {
       );
       setAccounts(active);
       if (active.length > 0) {
-        setSelectedAccountId((prev) => prev ?? active[0].id);
+        setSelectedAccountId((prev) => (prev != null && active.some((x: AccountInfo) => x.id === prev) ? prev : active[0].id));
       }
     } catch (err) {
       setListError(errorMessage(err, "Could not load accounts"));
@@ -484,11 +484,13 @@ export default function InboxPage() {
 
   // A tapped push notification names the conversation to open: /inbox?c=12
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("c");
-    if (fromUrl) {
-      openWantedRef.current = Number(fromUrl) || null;
-      window.history.replaceState(null, "", "/inbox");
-    }
+    const asked = new URLSearchParams(window.location.search);
+    const fromUrl = asked.get("c");
+    // Home links to one account's chats: /inbox?account=7
+    const account = Number(asked.get("account")) || null;
+    if (account) setSelectedAccountId(account);
+    if (fromUrl) openWantedRef.current = Number(fromUrl) || null;
+    if (fromUrl || account) window.history.replaceState(null, "", "/inbox");
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type !== "open") return;
       const id = Number(new URL(String(event.data.url), window.location.origin).searchParams.get("c"));

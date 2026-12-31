@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Pencil, Plus } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
+import { SectionTabs, chattersAndTeamsTabs } from "@/components/shell/SectionTabs";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PeriodPicker, periodOf, type Period } from "@/components/PeriodPicker";
 import { Badge } from "@/components/ui/badge";
@@ -245,7 +246,8 @@ export default function TeamsPageView() {
   const addButton = <Button onClick={() => setEditing("new")}><Plus />New team</Button>;
 
   return (
-    <AppShell title="Teams and pay" description="Group your chatters into teams, set their commission, and see what each one is owed." actions={allowed && data && addButton}>
+    <AppShell title="Chatters & Teams" description="Group your chatters into teams, set their commission, and see what each one is owed." actions={allowed && data && addButton}>
+      <SectionTabs label="Chatters & Teams" tabs={chattersAndTeamsTabs("teams")} />
       {error && <Notice onRetry={load} className="mb-4">{error}</Notice>}
       {!allowed || (!data && !error) ? <CardsSkeleton /> : data && (
         <div className={cn("space-y-6 transition-opacity", waiting && "opacity-60")} aria-busy={waiting}>

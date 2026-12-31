@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
+import { SectionTabs, chattersAndTeamsTabs } from "@/components/shell/SectionTabs";
 import { Avatar } from "@/components/ui/avatar";
 import { PasswordInput } from "@/components/ui/password-input";
 import { EmptyState, ListSkeleton, Notice } from "@/components/ui/states";
@@ -192,10 +193,11 @@ export default function ChattersPage() {
 
   return (
     <AppShell
-      title="Chatters"
+      title="Chatters & Teams"
       description="People who answer fans for you. Each one only sees the accounts you assign."
       actions={chatters.length > 0 && addButton}
     >
+      <SectionTabs label="Chatters & Teams" tabs={chattersAndTeamsTabs("chatters")} />
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="md:max-w-md">
           <DialogHeader><DialogTitle>Add a chatter</DialogTitle></DialogHeader>
@@ -248,7 +250,7 @@ export default function ChattersPage() {
           {assignChatter?.team && (
             <p className="text-sm text-muted-foreground">
               {assignChatter.name} also has the accounts of the team {assignChatter.team}. Those are set on the{" "}
-              <Link href="/teams" className="text-brand underline underline-offset-2">Teams and pay</Link> page.
+              <Link href="/teams" className="text-brand underline underline-offset-2">Teams & pay</Link> tab.
             </p>
           )}
           <Button onClick={handleAssign} className="w-full">Save</Button>

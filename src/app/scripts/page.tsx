@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, ChevronDown, ChevronUp, Copy, FlaskConical, GitBranch, GripVertical, History, MessageSquareText, Plus, Star, Trash2, Trophy } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
+import { SectionTabs, scriptsAndGamesTabs } from "@/components/shell/SectionTabs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -150,7 +151,7 @@ export default function ScriptsPage() {
   const canEdit = !!lib?.can_edit;
   return (
     <AppShell
-      title="Scripts"
+      title="Scripts & Games"
       description="Premade messages, step by step sequences and answers to common questions. A script only fills the message box. You always press send yourself."
       actions={canEdit ? (
         <>
@@ -162,6 +163,7 @@ export default function ScriptsPage() {
         </>
       ) : undefined}
     >
+      <SectionTabs label="Scripts & Games" tabs={scriptsAndGamesTabs("scripts")} />
       {error && <Notice className="mb-3" onRetry={load}>{error}</Notice>}
       {!lib ? (!error && <ListSkeleton rows={4} />) : (
         <>

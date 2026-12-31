@@ -189,7 +189,7 @@ export default function SettingsPage() {
                         onChange={(e) => saveNumbers({ timezone: e.target.value }, "Timezone saved")}>
                         {Array.from(new Set([numbers.timezone, ...timezones()])).map((z) => <option key={z} value={z}>{z}</option>)}
                       </Select>
-                      <p className="text-sm text-muted-foreground">Days and hours in Analytics, Teams and pay and shared reports are counted in this timezone.</p>
+                      <p className="text-sm text-muted-foreground">Days and hours in Analytics, Chatters & Teams and shared reports are counted in this timezone.</p>
                     </div>
                     <div className="space-y-1">
                       <label className="flex min-h-11 items-center gap-2">

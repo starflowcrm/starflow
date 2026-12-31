@@ -18,11 +18,9 @@ import {
   Moon,
   MoreHorizontal,
   Images,
-  Gift,
   Smartphone,
   Sun,
   Users,
-  UsersRound,
   Wallet,
   Zap,
 } from "lucide-react";
@@ -58,25 +56,25 @@ function useNavItems(role: AuthData["role"] | undefined) {
   // With one account there is nothing to pick: go straight to its vault
   const known: { id: number }[] | undefined = role ? accountsApi.list.last() : undefined;
   const vault = item(known?.length === 1 ? `/accounts/${known[0].id}/vault` : "/vault", "Vault", Images, inVault);
-  const scripts = item("/scripts", "Scripts", Zap);
-  const sell = item("/sell", "Menus and games", Gift);
+  // One entry for the scripts library, menus and games: /scripts and /sell are its tabs
+  const scripts = item("/scripts", "Scripts & Games", Zap, pathname.startsWith("/scripts") || pathname.startsWith("/sell"));
   const analytics = item("/analytics", "Analytics", BarChart3);
   const pay = item("/pay", "My pay", Wallet);
   // Not known yet: no menu rather than the wrong one
   if (!role) return { all: [], tabs: [], more: [] };
-  if (role !== "agency") return { all: [inbox, vault, scripts, sell, pay, analytics, help, settings], tabs: [inbox, vault, scripts], more: [pay, sell, analytics, help, settings] };
+  if (role !== "agency") return { all: [inbox, vault, scripts, pay, analytics, help, settings], tabs: [inbox, vault, scripts], more: [pay, analytics, help, settings] };
 
   const accounts = item("/accounts", "Accounts", Smartphone, pathname.startsWith("/accounts") && !inVault);
-  const chatters = item("/chatters", "Chatters", Users);
+  // One entry for chatter accounts, teams and pay: /chatters and /teams are its tabs
+  const chatters = item("/chatters", "Chatters & Teams", Users, pathname.startsWith("/chatters") || pathname.startsWith("/teams"));
   const billing = item("/billing", "Billing", CreditCard);
   const welcome = item("/welcome", "Get started", ListChecks);
   const channels = item("/channels", "Channels", Megaphone);
   const bots = item("/bots", "Bots", Bot);
-  const teams = item("/teams", "Teams and pay", UsersRound);
   return {
-    all: [inbox, accounts, vault, scripts, channels, bots, sell, chatters, teams, analytics, billing, settings, help],
-    tabs: [inbox, accounts, vault, chatters],
-    more: [scripts, channels, bots, sell, teams, analytics, billing, settings, welcome, help],
+    all: [inbox, accounts, bots, channels, vault, scripts, chatters, analytics, billing, settings, help],
+    tabs: [inbox, accounts, vault],
+    more: [bots, channels, scripts, chatters, analytics, billing, settings, welcome, help],
   };
 }
 

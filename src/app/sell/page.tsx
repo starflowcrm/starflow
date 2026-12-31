@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Check, Copy, Gavel, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
+import { SectionTabs, scriptsAndGamesTabs } from "@/components/shell/SectionTabs";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { orSay } from "@/lib/guard";
 import { useBusy } from "@/lib/useBusy";
@@ -376,7 +378,12 @@ function TopFans() {
   );
 }
 
-export default function SellPage() {
+const ABOUT = "Price lists, tip games, auctions and tip goals your fans open in the creator's bot, pay for in Stars and get right away.";
+
+function Sell() {
+  // Two tabs of Scripts & Games live here: Menus (/sell, /sell?tab=menus) and Games (/sell?tab=games).
+  // To do, recent sales and top fans belong to both, so they show on both.
+  const tab = useSearchParams().get("tab") === "games" ? "games" : "menus";
   const isAgency = getAuthData()?.role === "agency";
   // Sales are money: last time's copy shows only while the fresh one loads, it is asked for again on
   // every visit, and dropped after anything is saved anywhere (lib/cache.ts)
@@ -408,7 +415,8 @@ export default function SellPage() {
   const act = (job: Promise<unknown>) => job.then(load).catch((err) => setError(errorMessage(err, "That did not work")));
 
   return (
-    <AppShell title="Menus and games" description="Price lists, tip games, auctions and tip goals your fans open in the creator's bot, pay for in Stars and get right away.">
+    <AppShell title="Scripts & Games" description={ABOUT}>
+      <SectionTabs label="Scripts & Games" tabs={scriptsAndGamesTabs(tab)} />
       <div className="space-y-4">
         {error && <Notice onRetry={load}>{error}</Notice>}
         {!data && !error && <CardsSkeleton />}
@@ -433,7 +441,7 @@ export default function SellPage() {
               </Card>
             )}
 
-            <Card title="Content menus" hint="A price list of vault items and bundles. The fan taps a line, pays, and the bot sends it. A fan who already bought a line gets it again free and is never charged twice."
+            {tab === "menus" && <Card title="Content menus" hint="A price list of vault items and bundles. The fan taps a line, pays, and the bot sends it. A fan who already bought a line gets it again free and is never charged twice."
               action={isAgency ? <Button size="sm" onClick={() => setMenu("new")}><Plus className="mr-1 h-4 w-4" />New</Button> : undefined}>
               {data.menus.length === 0 ? <EmptyState title="No menu yet">{isAgency ? "Make one from the vault. It takes a minute." : "Your agency has not made a menu yet."}</EmptyState> : (
                 <ul className="divide-y">
@@ -452,8 +460,9 @@ export default function SellPage() {
                   ))}
                 </ul>
               )}
-            </Card>
+            </Card>}
 
+            {tab === "games" && <>
             <Card title="Tip games" hint="Spin the wheel, mystery box, scratch card and dice. Every play wins content or a perk, the chances are shown before the fan pays, and the draw is made on Starflow's server and kept below."
               action={isAgency ? <Button size="sm" onClick={() => setGame("new")}><Plus className="mr-1 h-4 w-4" />New</Button> : undefined}>
               {data.games.filter((g) => g.is_active).length === 0 ? <EmptyState title="No game yet">{isAgency ? "Pick a game, a price per play and the prizes." : "Your agency has not made a game yet."}</EmptyState> : (
@@ -529,8 +538,9 @@ export default function SellPage() {
                 </ul>
               )}
             </Card>
+            </>}
 
-            {data.plays && (
+            {tab === "games" && data.plays && (
               <Card title="Every play, on record" hint="The random number is drawn on the server when the fan pays. It and the chances at that moment are kept, so any result can be checked.">
                 {data.plays.length === 0 ? <p className="text-sm text-muted-foreground">No plays yet.</p> : (
                   <ul className="divide-y">
@@ -580,4 +590,9 @@ export default function SellPage() {
         onConfirm={async () => { if (refunding != null) { await orSay(sellApi.refund(refunding), "The refund failed."); load(); } }} onClose={() => setRefunding(null)} />
     </AppShell>
   );
+}
+
+export default function SellPage() {
+  // The address is read in the browser (which tab is open), so the page waits for it in a shell-shaped outline
+  return <Suspense fallback={<AppShell title="Scripts & Games" description={ABOUT}><CardsSkeleton /></AppShell>}><Sell /></Suspense>;
 }

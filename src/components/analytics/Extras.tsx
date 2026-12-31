@@ -63,7 +63,7 @@ export function TeamEditor({ people, onSaved, onError }: { people: { id: number 
   return (
     <section className="rounded-xl border bg-card p-4 print:hidden">
       <h2 className="font-semibold">Teams</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Give a chatter a team name to add their numbers up as a group. Leave the name empty to take them off a team. Accounts and commission for a team are set on the Teams and pay page.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Give a chatter a team name to add their numbers up as a group. Leave the name empty to take them off a team. Accounts and commission for a team are set under Chatters & Teams, on the Teams & pay tab.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <Select aria-label="Chatter" value={who} onChange={(e) => { setWho(e.target.value); setTeam(chatters.find((p) => p.id === e.target.value)?.team ?? ""); }}>
           <option value="">Pick a chatter</option>
